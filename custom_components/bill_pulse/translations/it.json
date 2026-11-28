@@ -1,0 +1,83 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Aggiungi un account fornitore",
+        "data": {
+          "provider": "Fornitore"
+        }
+      },
+      "credentials": {
+        "title": "Accesso a {provider}",
+        "description": "Usa le stesse credenziali dell'area clienti di {provider}. Restano salvate in Home Assistant (anche nei backup).",
+        "data": {
+          "username": "Email",
+          "password": "Password"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Accesso a {provider} scaduto",
+        "description": "{provider} ha rifiutato le credenziali salvate. Inserisci di nuovo la password.",
+        "data": {
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Credenziali non valide.",
+      "cannot_connect": "Impossibile contattare il fornitore. Riprova più tardi."
+    },
+    "abort": {
+      "already_configured": "Questo account è già configurato.",
+      "reauth_successful": "Accesso aggiornato.",
+      "unique_id_mismatch": "Le credenziali appartengono a un altro account."
+    }
+  },
+  "device": {
+    "electricity": {
+      "name": "{provider} Luce{index}"
+    },
+    "gas": {
+      "name": "{provider} Gas{index}"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Forniture",
+        "data": {
+          "excluded_supplies": "Forniture da nascondere"
+        }
+      }
+    },
+    "abort": {
+      "not_loaded": "L'integrazione non è caricata: riprova dopo che si è avviata."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "summary": {
+        "name": "Riepilogo",
+        "state": {
+          "ok": "Aggiornato",
+          "partial": "Dati parziali",
+          "unavailable": "Non disponibile",
+          "auth_required": "Accesso da rinnovare",
+          "closed": "Fornitura chiusa"
+        }
+      },
+      "last_consumption": {
+        "name": "Ultimo consumo"
+      },
+      "unit_price": {
+        "name": "Prezzo unitario"
+      },
+      "monthly_installment": {
+        "name": "Rata mensile"
+      },
+      "last_bill_amount": {
+        "name": "Ultima fattura"
+      }
+    }
+  }
+}

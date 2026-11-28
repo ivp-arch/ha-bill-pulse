@@ -1,0 +1,11 @@
+"""Constants for Bill Pulse."""
+
+from homeassistant.const import Platform
+
+DOMAIN = "bill_pulse"
+PLATFORMS: list[Platform] = [Platform.SENSOR]
+
+CONF_PROVIDER = "provider"
+# Supplies the user chose to hide. Exclusions (not inclusions) so a supply
+# added to the account later shows up by default.
+CONF_EXCLUDED = "excluded_supplies"

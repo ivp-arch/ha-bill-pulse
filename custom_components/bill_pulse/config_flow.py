@@ -1,0 +1,130 @@
+"""Config, reauthentication and options flows."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import voluptuous as vol
+from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFlow
+from homeassistant.core import callback
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.selector import (
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
+)
+
+from .const import CONF_EXCLUDED, CONF_PROVIDER, DOMAIN
+from .providers import PROVIDERS
+from .providers.base import AuthField, Provider, ProviderAuthError, ProviderError
+
+
+def _field_selector(field: AuthField) -> TextSelector:
+    kind = TextSelectorType.PASSWORD if field.secret else TextSelectorType.TEXT
+    return TextSelector(TextSelectorConfig(type=kind))
+
+
+class BillPulseConfigFlow(ConfigFlow, domain=DOMAIN):
+    """Add one provider account."""
+
+    VERSION = 1
+
+    def __init__(self) -> None:
+        self._provider_key: str | None = None
+
+    async def _validate(self, provider_cls: type[Provider], credentials: dict[str, Any]) -> tuple[str | None, dict[str, str]]:
+        provider = provider_cls(async_get_clientsession(self.hass), credentials)
+        try:
+            return await provider.async_validate(), {}
+        except ProviderAuthError:
+            return None, {"base": "invalid_auth"}
+        except ProviderError:
+            return None, {"base": "cannot_connect"}
+
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            self._provider_key = user_input[CONF_PROVIDER]
+            return await self.async_step_credentials()
+        options = [SelectOptionDict(value=key, label=cls.NAME) for key, cls in PROVIDERS.items()]
+        return self.async_show_form(
+            step_id="user",
+            data_schema=vol.Schema(
+                {vol.Required(CONF_PROVIDER): SelectSelector(SelectSelectorConfig(options=options))}
+            ),
+        )
+
+    async def async_step_credentials(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        provider_cls = PROVIDERS[self._provider_key]
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            account_id, errors = await self._validate(provider_cls, user_input)
+            if account_id is not None:
+                await self.async_set_unique_id(f"{provider_cls.KEY}_{account_id}")
+                self._abort_if_unique_id_configured()
+                return self.async_create_entry(
+                    title=provider_cls.NAME, data={CONF_PROVIDER: provider_cls.KEY, **user_input}
+                )
+        schema = vol.Schema({vol.Required(f.key): _field_selector(f) for f in provider_cls.AUTH_FIELDS})
+        return self.async_show_form(
+            step_id="credentials",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders={"provider": provider_cls.NAME},
+        )
+
+    async def async_step_reauth(self, entry_data: dict[str, Any]) -> ConfigFlowResult:
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        entry = self._get_reauth_entry()
+        provider_cls = PROVIDERS[entry.data[CONF_PROVIDER]]
+        secret_fields = [f for f in provider_cls.AUTH_FIELDS if f.secret]
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            credentials = {k: v for k, v in entry.data.items() if k != CONF_PROVIDER} | user_input
+            account_id, errors = await self._validate(provider_cls, credentials)
+            if account_id is not None:
+                await self.async_set_unique_id(f"{provider_cls.KEY}_{account_id}")
+                self._abort_if_unique_id_mismatch()
+                return self.async_update_reload_and_abort(entry, data_updates=user_input)
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            data_schema=vol.Schema({vol.Required(f.key): _field_selector(f) for f in secret_fields}),
+            errors=errors,
+            description_placeholders={"provider": provider_cls.NAME},
+        )
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry) -> OptionsFlow:
+        return BillPulseOptionsFlow()
+
+
+class BillPulseOptionsFlow(OptionsFlow):
+    """Choose which supplies to hide."""
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        coordinator = getattr(self.config_entry, "runtime_data", None)
+        if coordinator is None:
+            return self.async_abort(reason="not_loaded")
+        if user_input is not None:
+            # Return the complete options: async_create_entry replaces them.
+            return self.async_create_entry(
+                data={**self.config_entry.options, CONF_EXCLUDED: user_input.get(CONF_EXCLUDED, [])}
+            )
+        options = [SelectOptionDict(value=s.key, label=s.label) for s in coordinator.supplies]
+        current = self.config_entry.options.get(CONF_EXCLUDED, [])
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(
+                {
+                    vol.Optional(CONF_EXCLUDED, default=current): SelectSelector(
+                        SelectSelectorConfig(options=options, multiple=True, mode=SelectSelectorMode.LIST)
+                    )
+                }
+            ),
+        )

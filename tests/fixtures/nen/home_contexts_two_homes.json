@@ -1,0 +1,4 @@
+[{"id": "home-1", "name": "Casa Test", "address": "Via Finta 1, Roma", "isDefault": true,
+  "subscriptions": [{"id": "sub-ee-1", "utility": "EE", "status": "ACTIVE", "podName": "IT001E00000001", "supplyId": "sup-ee-1", "contractInformation": {"name": "NeN Special Test"}}]},
+ {"id": "home-2", "name": "Casa Mare", "fullAddress": "Via Finta 2, Ostia", "isDefault": false,
+  "subscriptions": [{"id": "sub-ee-2", "utility": "EE", "status": "ACTIVE", "podName": "IT001E00000002", "supplyId": "sup-ee-2", "contractInformation": {"name": "NeN Special Test"}}]}]

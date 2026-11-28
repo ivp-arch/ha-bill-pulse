@@ -1,1 +1,44 @@
-# ha-bill-pulse
+# Bill Pulse
+
+Home Assistant integration that automatically reads electricity and gas data from Italian energy providers' customer areas: last consumption, contract (offer, price, installment) and last bill.
+
+Supported providers in this version: **NeN**. Eni Plenitude and Octopus Energy are planned.
+
+> **Unofficial APIs.** Providers do not publish customer APIs: this integration uses the same calls as their web customer areas, which can change without notice and stop working.
+
+## Installation (manual)
+
+1. Copy `custom_components/bill_pulse` into the `custom_components` folder of your Home Assistant configuration.
+2. Restart Home Assistant.
+3. Settings → Devices & services → Add integration → **Bill Pulse**.
+4. Choose the provider and enter your customer-area credentials.
+
+Requires Home Assistant 2026.10 or later.
+
+## What it creates
+
+One device per supply (electricity or gas) on the account, with:
+
+- **Summary**: state (`ok`, `partial`, `unavailable`, `auth_required`, `closed`) and all data as attributes, in the format described in [`docs/attributes-contract.md`](docs/attributes-contract.md). This is the sensor the card reads.
+- **Last consumption**, **Unit price**, **Monthly installment**, **Last bill**: created only when the provider gives the value.
+
+Consumption, contract and bill are updated independently (NeN: every 6 hours): if one fails, the others stay current and the failed block keeps its last valid value. The integration options let you hide supplies you don't care about.
+
+If the provider rejects the credentials, Home Assistant asks you to enter the password again.
+
+## Personal data
+
+- Credentials are stored in the Home Assistant configuration and therefore **in backups too**. For NeN the password is stored, because the service offers no refresh token.
+- Address, POD/PDR, contract and invoice numbers never appear in entity attributes, logs or diagnostics.
+
+## Development
+
+See [`CLAUDE.md`](CLAUDE.md) for architecture, invariants and commands (`pytest -q`).
+
+## Credits
+
+The NeN client is adapted from [nen-hacs-component](https://github.com/abonforti/nen-hacs-component) by Alessio Bonforti (MIT license, see `NOTICE`).
+
+## License
+
+MIT.

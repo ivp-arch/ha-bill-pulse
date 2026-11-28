@@ -1,0 +1,5 @@
+[{"id": "home-1", "name": "Casa Test", "address": "Via Finta 1, Roma", "isDefault": true,
+  "subscriptions": [
+    {"id": "sub-ee-1", "utility": "EE", "status": "CLOSED", "podName": "IT001E00000001", "supplyId": "sup-ee-1", "is2g": true, "contractInformation": {"name": "NeN Special Test"}},
+    {"id": "sub-ga-1", "utility": "GA", "status": "CLOSED", "podName": "00880000000001", "supplyId": "sup-ga-1", "is2g": false, "contractInformation": {"name": "NeN Gas Test"}}
+  ]}]

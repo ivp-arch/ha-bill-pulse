@@ -1,0 +1,83 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add a provider account",
+        "data": {
+          "provider": "Provider"
+        }
+      },
+      "credentials": {
+        "title": "Sign in to {provider}",
+        "description": "Use your {provider} customer area credentials. They are stored in Home Assistant (backups included).",
+        "data": {
+          "username": "Email",
+          "password": "Password"
+        }
+      },
+      "reauth_confirm": {
+        "title": "{provider} sign-in expired",
+        "description": "{provider} rejected the stored credentials. Enter your password again.",
+        "data": {
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Invalid credentials.",
+      "cannot_connect": "Cannot reach the provider. Try again later."
+    },
+    "abort": {
+      "already_configured": "This account is already configured.",
+      "reauth_successful": "Sign-in updated.",
+      "unique_id_mismatch": "These credentials belong to a different account."
+    }
+  },
+  "device": {
+    "electricity": {
+      "name": "{provider} Electricity{index}"
+    },
+    "gas": {
+      "name": "{provider} Gas{index}"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Supplies",
+        "data": {
+          "excluded_supplies": "Supplies to hide"
+        }
+      }
+    },
+    "abort": {
+      "not_loaded": "The integration is not loaded: try again once it has started."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "summary": {
+        "name": "Summary",
+        "state": {
+          "ok": "Up to date",
+          "partial": "Partial data",
+          "unavailable": "Unavailable",
+          "auth_required": "Sign-in required",
+          "closed": "Supply closed"
+        }
+      },
+      "last_consumption": {
+        "name": "Last consumption"
+      },
+      "unit_price": {
+        "name": "Unit price"
+      },
+      "monthly_installment": {
+        "name": "Monthly installment"
+      },
+      "last_bill_amount": {
+        "name": "Last bill"
+      }
+    }
+  }
+}

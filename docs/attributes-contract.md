@@ -1,0 +1,60 @@
+# Bill Pulse — attribute contract
+
+`contract_version: 1`. This is the only interface between the integration and
+`bill-pulse-card`. The card reads these attributes and computes nothing.
+
+Bump `contract_version` only for breaking changes (rename, removal, change of
+meaning). New attributes or new enum values are additive and keep the version.
+
+## Summary sensor (one per supply)
+
+State: `ok` | `partial` | `unavailable` | `auth_required` | `closed`.
+
+- `closed`: the provider reports the supply as closed (wins over block states).
+- `auth_required`: the provider rejected the stored credentials; Home Assistant
+  shows a reauthentication notice. Last known data stay in the attributes.
+- `ok`: every supported block (see `blocks`) was fetched in the last update.
+- `unavailable`: no supported block was fetched.
+- `partial`: some supported blocks were fetched, some failed.
+
+| Attribute | Type | Notes |
+|---|---|---|
+| `contract_version` | int | `1` |
+| `utility` | `"electricity"` \| `"gas"` | |
+| `provider` | string | provider key, e.g. `"nen"` |
+| `supply_label` | string | English, e.g. `"NeN Electricity"`; `" 2"`, `" 3"` suffix for more supplies of the same utility. The device name shown in HA is translated; the card localizes from `utility` |
+| `supply_status` | `"active"` \| `"closed"` | |
+| `consumption` | object \| null | see below; null when never fetched or unsupported |
+| `contract` | object \| null | see below |
+| `last_bill` | object \| null | see below |
+| `blocks` | object | `{consumption, contract, bill}`, each `{status, updated_at}` |
+
+`consumption`: `value` (number \| null), `unit` (`"kWh"`, `"Smc"` or `"m³"`, as
+given by the provider), `period` (ISO date or provider period label \| null),
+`granularity` (`"hour"` \| `"day"` \| `"month"`), `tou` (`{"F1": n, "F2": n,
+"F3": n}` \| null; electricity only), `estimated` (bool: `true` when the
+value is the provider's estimate, not a meter reading).
+
+`contract`: `offer_name`, `unit_price` (EUR per unit), `fixed_fee_monthly`
+(EUR), `monthly_installment` (EUR, fixed-installment offers only),
+`annual_cap` (same unit as consumption), `end_date` (ISO date). Each may be
+null.
+
+`last_bill`: `amount` (EUR \| null), `currency` (`"EUR"`), `issue_date`,
+`due_date` (ISO date \| null), `status` (`"paid"` \| `"unpaid"` \| `"overdue"`
+\| `"unknown"`).
+
+`blocks.<name>.status`: `"ok"` \| `"error"` \| `"unsupported"` \| `"pending"`;
+`updated_at`: ISO datetime of the last successful fetch \| null. On `"error"`
+the block's object keeps the data of the last success.
+
+## Null versus zero
+
+`null` means the provider did not give the value; the card hides it. `0` is a
+real value and is shown. Neither the integration nor the card estimates
+missing values.
+
+## Never exposed
+
+Address, POD/PDR, account holder name, email, contract number, invoice
+number, credentials and tokens never appear in attributes or logs.

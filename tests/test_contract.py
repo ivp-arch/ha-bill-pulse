@@ -1,0 +1,47 @@
+"""Attribute contract v1."""
+
+import json
+
+from custom_components.bill_pulse.contract import summary_attributes, summary_state
+
+FORBIDDEN = {"address", "pod", "pdr", "number", "email", "holder", "contract_number"}
+
+
+def test_attributes_shape_and_no_pii(snapshot_ok):
+    a = summary_attributes(snapshot_ok)
+    assert a["contract_version"] == 1
+    assert set(a) == {"contract_version", "utility", "provider", "supply_label",
+                      "supply_status", "consumption", "contract", "last_bill", "blocks"}
+    flat = json.dumps(a, default=str)
+    assert not any(f'"{k}"' in flat for k in FORBIDDEN)
+    assert "IT001E99999999" not in flat and "Via Finta" not in flat
+
+
+def test_zero_is_kept_and_missing_is_null(snapshot_ok):
+    a = summary_attributes(snapshot_ok)
+    assert a["consumption"]["value"] == 0.0
+    assert a["contract"]["annual_cap"] is None
+
+
+def test_dates_are_iso(snapshot_ok):
+    a = summary_attributes(snapshot_ok)
+    assert a["contract"]["end_date"] == "2026-12-01"
+    assert a["last_bill"]["due_date"] == "2026-12-03"
+    assert a["blocks"]["bill"] == {"status": "ok", "updated_at": "2026-11-13T08:10:00+00:00"}
+
+
+def test_state_ok(snapshot_ok):
+    assert summary_state(snapshot_ok) == "ok"
+
+
+def test_state_partial_when_one_block_errors(snapshot_partial):
+    assert summary_state(snapshot_partial) == "partial"
+
+
+def test_state_closed_wins(snapshot_closed):
+    assert summary_state(snapshot_closed) == "closed"
+
+
+def test_unsupported_block_does_not_make_partial(snapshot_bill_unsupported):
+    assert summary_state(snapshot_bill_unsupported) == "ok"
+    assert summary_attributes(snapshot_bill_unsupported)["last_bill"] is None

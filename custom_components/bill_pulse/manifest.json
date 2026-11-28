@@ -1,0 +1,12 @@
+{
+  "domain": "bill_pulse",
+  "name": "Bill Pulse",
+  "codeowners": ["@ivp-arch"],
+  "config_flow": true,
+  "documentation": "https://github.com/ivp-arch/ha-bill-pulse",
+  "integration_type": "hub",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/ivp-arch/ha-bill-pulse/issues",
+  "requirements": ["pycognito>=2024.5.1"],
+  "version": "0.1.0"
+}

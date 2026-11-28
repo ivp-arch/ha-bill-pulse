@@ -1,0 +1,6 @@
+{"annualConsumptions": {"totalConsumption": "1234,5", "maxConsumption": 2700},
+ "consumptions": {"g2": {"data": [
+   {"period": "2025-11-29", "value": "7,2", "isMissing": false, "isPartial": false},
+   {"period": "2025-11-30", "value": 0, "isMissing": false, "isPartial": false},
+   {"period": "2025-12-01", "value": null, "isMissing": true, "isPartial": false}]},
+  "pastMonths": []}}

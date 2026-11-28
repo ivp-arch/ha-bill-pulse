@@ -1,0 +1,146 @@
+"""Sensors, end to end with the NeN provider and a mocked backend."""
+
+import json
+
+import pytest
+from homeassistant.helpers import entity_registry as er
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.bill_pulse.const import DOMAIN
+
+from .nen_helpers import NEN_FIXTURE_SECRETS, install_fake_cognito, mock_backend, rejected
+
+NEN_DATA = {"provider": "nen", "username": "test@example.com", "password": "pw"}
+
+
+async def setup_nen(hass, aioclient_mock, monkeypatch, home_contexts="home_contexts.json"):
+    install_fake_cognito(monkeypatch)
+    mock_backend(aioclient_mock, home_contexts=home_contexts)
+    entry = MockConfigEntry(domain=DOMAIN, unique_id="nen_test@example.com", data=NEN_DATA)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+@pytest.fixture
+async def nen_closed_entry(hass, aioclient_mock, monkeypatch):
+    return await setup_nen(hass, aioclient_mock, monkeypatch)
+
+
+def unique_ids(hass, entry):
+    return sorted(e.unique_id for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id))
+
+
+def entity_id(hass, unique_id):
+    return er.async_get(hass).async_get_entity_id("sensor", DOMAIN, unique_id)
+
+
+def summary_states(hass, entry):
+    return [hass.states.get(entity_id(hass, u)) for u in unique_ids(hass, entry) if u.endswith("_summary")]
+
+
+async def test_closed_account_creates_closed_summaries(hass, nen_closed_entry):
+    states = summary_states(hass, nen_closed_entry)
+    assert len(states) == 2
+    assert {s.state for s in states} == {"closed"}
+    assert {s.attributes["supply_label"] for s in states} == {"NeN Electricity", "NeN Gas"}
+    assert all(s.attributes["contract_version"] == 1 for s in states)
+
+
+async def test_no_pii_in_any_attribute_or_state(hass, nen_closed_entry):
+    for st in hass.states.async_all("sensor"):
+        dumped = json.dumps({"state": st.state, "attrs": dict(st.attributes)}, default=str)
+        for secret in NEN_FIXTURE_SECRETS:
+            assert secret not in dumped, (st.entity_id, secret)
+
+
+async def test_value_sensors(hass, nen_closed_entry):
+    prefix = "nen_test@example.com"
+    gas_bill = hass.states.get(entity_id(hass, f"{prefix}_sub-ga-1_last_bill_amount"))
+    assert float(gas_bill.state) == 84.10 and gas_bill.attributes["unit_of_measurement"] == "€"
+    gas_cons = hass.states.get(entity_id(hass, f"{prefix}_sub-ga-1_last_consumption"))
+    assert float(gas_cons.state) == 12.21 and gas_cons.attributes["unit_of_measurement"] == "m³"
+    ee_cons = hass.states.get(entity_id(hass, f"{prefix}_sub-ee-1_last_consumption"))
+    assert float(ee_cons.state) == 0.0
+    price = hass.states.get(entity_id(hass, f"{prefix}_sub-ee-1_unit_price"))
+    assert float(price.state) == 0.4265 and price.attributes["unit_of_measurement"] == "€/kWh"
+
+
+async def test_missing_field_creates_no_sensor(hass, nen_closed_entry):
+    ids = unique_ids(hass, nen_closed_entry)
+    assert "nen_test@example.com_sub-ee-1_last_bill_amount" not in ids  # no electricity bill
+    assert "nen_test@example.com_sub-ga-1_last_bill_amount" in ids
+
+
+async def test_unique_ids_stable_across_refresh(hass, aioclient_mock, monkeypatch):
+    entry = await setup_nen(hass, aioclient_mock, monkeypatch, home_contexts="home_contexts_two_homes.json")
+    before = unique_ids(hass, entry)
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert unique_ids(hass, entry) == before and len(before) == len(set(before))
+    devices = {s.attributes["supply_label"] for s in summary_states(hass, entry)}
+    assert devices == {"NeN Electricity", "NeN Electricity 2"}
+
+
+async def test_rejected_credentials_show_auth_required(hass, nen_closed_entry, monkeypatch):
+    coordinator = nen_closed_entry.runtime_data
+    install_fake_cognito(monkeypatch, error=rejected())
+    coordinator.provider._token = None  # force a new login
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    states = summary_states(hass, nen_closed_entry)
+    assert {s.state for s in states} == {"auth_required"}
+    assert all(s.attributes["contract"] is not None for s in states)
+
+
+async def test_sensors_created_when_consumption_fails_at_startup(hass, aioclient_mock, monkeypatch):
+    install_fake_cognito(monkeypatch)
+    mock_backend(aioclient_mock, fail_ee_consumption=True)
+    entry = MockConfigEntry(domain=DOMAIN, unique_id="nen_test@example.com", data=NEN_DATA)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    ids = unique_ids(hass, entry)
+    assert "nen_test@example.com_sub-ee-1_last_consumption" in ids
+    price = hass.states.get(entity_id(hass, "nen_test@example.com_sub-ee-1_unit_price"))
+    assert float(price.state) == 0.4265 and price.attributes["unit_of_measurement"] == "€/kWh"
+
+
+async def test_summary_unavailable_after_failed_update(hass, nen_closed_entry, aioclient_mock):
+    from .nen_helpers import API
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(f"{API}/profile/home-contexts", status=500)
+    await nen_closed_entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert {s.state for s in summary_states(hass, nen_closed_entry)} == {"unavailable"}
+
+
+async def test_auth_required_clears_after_recovery(hass, nen_closed_entry, monkeypatch):
+    coordinator = nen_closed_entry.runtime_data
+    install_fake_cognito(monkeypatch, error=rejected())
+    coordinator.provider._token = None
+    await coordinator.async_refresh()
+    install_fake_cognito(monkeypatch)
+    coordinator.provider._token = None
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert {s.state for s in summary_states(hass, nen_closed_entry)} == {"closed"}
+
+
+async def test_device_names_are_translated(hass, aioclient_mock, monkeypatch):
+    from homeassistant.helpers import device_registry as dr
+
+    entry = await setup_nen(hass, aioclient_mock, monkeypatch, home_contexts="home_contexts_two_homes.json")
+    names = sorted(d.name for d in dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id))
+    assert names == ["NeN Electricity", "NeN Electricity 2"]  # test language is English
+
+
+async def test_device_names_in_italian(hass, aioclient_mock, monkeypatch):
+    from homeassistant.helpers import device_registry as dr
+
+    hass.config.language = "it"
+    entry = await setup_nen(hass, aioclient_mock, monkeypatch)
+    names = sorted(d.name for d in dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id))
+    assert names == ["NeN Gas", "NeN Luce"]

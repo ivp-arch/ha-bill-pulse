@@ -1,0 +1,3 @@
+{"invoices": [
+  {"utility": "GA", "amount": "84,10", "emissionDate": "2026-01-15", "chargeDate": "2026-01-30", "status": "PAY_OK", "number": "FT-2026-000123", "residual": 0},
+  {"utility": "GA", "amount": "80", "emissionDate": "2025-12-15", "chargeDate": "2025-12-30", "status": "PAY_OK", "number": "FT-2025-000099"}]}
