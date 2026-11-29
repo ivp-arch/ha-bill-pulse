@@ -18,7 +18,7 @@ test("getConfigForm schema: fields, selectors and filter", async () => {
       { name: "title", selector: { text: {} } },
       {
         name: "entities",
-        selector: { entity: { multiple: true, filter: { domain: "sensor", integration: "bill_pulse" } } },
+        selector: { entity: { multiple: true, filter: { domain: "sensor", integration: "bill_pulse", device_class: "enum" } } },
       },
       { name: "show_closed", default: false, selector: { boolean: {} } },
     ]);

@@ -272,6 +272,27 @@ test("auth row without a provider shows the name without a dangling separator", 
   });
 });
 
+test("explicit entities: an unavailable value sensor is skipped, an unavailable summary is kept", async () => {
+  const home = loadFixture("home");
+  const states = {
+    "sensor.old_gas_riepilogo": home["sensor.old_gas_riepilogo"],
+    "sensor.x_riepilogo": { state: "unavailable", attributes: {} },
+    "sensor.x_ultimo_consumo": { state: "unknown", attributes: { unit_of_measurement: "kWh" } },
+    "sensor.x_prezzo": { state: "0.44", attributes: { unit_of_measurement: "€/m³" } },
+  };
+  const entities = [
+    { entity_id: "sensor.old_gas_riepilogo", platform: "bill_pulse", translation_key: "summary", hidden: false },
+    { entity_id: "sensor.x_riepilogo", platform: "bill_pulse", translation_key: "summary", hidden: false },
+    { entity_id: "sensor.x_ultimo_consumo", platform: "bill_pulse", translation_key: "last_consumption", hidden: false },
+    { entity_id: "sensor.x_prezzo", platform: "bill_pulse", translation_key: "unit_price", hidden: false },
+  ];
+  const config = { show_closed: true, entities: Object.keys(states) };
+  await withCard(config, states, { entities }, async ({ card }) => {
+    const rows = await readRows(card);
+    assert.deepEqual(rows.map((r) => r.name), ["Gas", "sensor.x_riepilogo"], JSON.stringify(rows));
+  });
+});
+
 test("discovery keeps a restored unavailable summary entity and skips value sensors", async () => {
   const states = {
     "sensor.restored_riepilogo": { state: "unavailable", attributes: {} },

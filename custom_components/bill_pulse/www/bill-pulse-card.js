@@ -472,7 +472,7 @@ class BillPulseCard extends LitElement {
         { name: "title", selector: { text: {} } },
         {
           name: "entities",
-          selector: { entity: { multiple: true, filter: { domain: "sensor", integration: "bill_pulse" } } },
+          selector: { entity: { multiple: true, filter: { domain: "sensor", integration: "bill_pulse", device_class: "enum" } } },
         },
         { name: "show_closed", default: false, selector: { boolean: {} } },
       ],
@@ -531,9 +531,14 @@ class BillPulseCard extends LitElement {
     return entry.translation_key === "summary" && (s.state === "unavailable" || s.state === "unknown");
   }
 
-  // Explicit entities: a state without contract_version counts only when HA reports it unavailable.
+  // Explicit entities: a state without contract_version counts only when HA reports it
+  // unavailable and it is not one of the integration's value sensors (the registry tells
+  // them apart by translation_key; without a registry entry the entity is kept).
   _isSupplyState(s) {
-    return s.attributes?.contract_version !== undefined || s.state === "unavailable" || s.state === "unknown";
+    if (s.attributes?.contract_version !== undefined) return true;
+    if (s.state !== "unavailable" && s.state !== "unknown") return false;
+    const entry = this.hass?.entities?.[s.entity_id];
+    return !entry || entry.platform !== "bill_pulse" || entry.translation_key === "summary";
   }
 
   _sorted(list) {
