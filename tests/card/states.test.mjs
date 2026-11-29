@@ -57,17 +57,40 @@ test("auth_required: static row with lock, expired text and credentials hint", a
   });
 });
 
-test("closed supply with end_date: pill, terminated text, dash, not a button", async () => {
+test("closed supply with end_date: pill, terminated text, dash, expandable button", async () => {
   await withCard({ show_closed: true }, loadFixture("home"), {}, async ({ card }) => {
     const r = (await readRows(card)).find((x) => x.text.includes("contratto terminato"));
     assert.ok(r);
-    assert.equal(r.tag, "div");
+    assert.equal(r.tag, "button");
     assert.equal(r.name, "Luce");
     assert.equal(r.pill, "Chiusa");
     assert.ok(r.text.includes("NeN · contratto terminato il 1 dic 2025"), r.text);
-    assert.ok(r.text.endsWith("—"), r.text);
-    assert.equal(r.ariaExpanded, null);
+    assert.ok(r.text.includes("—"), r.text);
+    assert.equal(r.ariaExpanded, "false");
     assert.ok(r.minHeight >= 64);
+  });
+});
+
+test("closed supply opens the same detail panel as an active one", async () => {
+  await withCard({ show_closed: true }, loadFixture("home"), {}, async ({ card }) => {
+    const res = await card.evaluate(async (el) => {
+      const btn = [...el.shadowRoot.querySelectorAll("button.row")].find((b) => b.textContent.includes("contratto terminato"));
+      btn.click();
+      await el.updateComplete;
+      const panel = el.shadowRoot.getElementById(btn.getAttribute("aria-controls"));
+      return {
+        expanded: btn.getAttribute("aria-expanded"),
+        open: btn.closest("li").classList.contains("open"),
+        panel: panel ? panel.textContent.replace(/\s+/g, " ").trim() : null,
+        panels: el.shadowRoot.querySelectorAll(".panel").length,
+      };
+    });
+    assert.equal(res.expanded, "true");
+    assert.ok(res.open);
+    assert.equal(res.panels, 1);
+    assert.ok(res.panel.includes("OffertaDue"), res.panel);
+    assert.ok(res.panel.includes("Fine contratto1 dic 2025"), res.panel);
+    assert.ok(res.panel.includes("Dettagli entità"), res.panel);
   });
 });
 
@@ -91,12 +114,12 @@ test("closed supply with contract null uses the closed supply text", async () =>
   });
 });
 
-test("static rows (closed, auth, unavailable) never use opacity on any ancestor of their text", async () => {
+test("muted rows (closed, auth, unavailable) never use opacity on any ancestor of their text", async () => {
   await withCard({ show_closed: true, entities: Object.keys(all()) }, all(), {}, async ({ card }) => {
     const bad = await card.evaluate((el) => {
       const out = [];
       const parent = (n) => (n.parentNode instanceof ShadowRoot ? n.parentNode.host : n.parentNode);
-      const rows = [...el.shadowRoot.querySelectorAll(".row.static")];
+      const rows = [...el.shadowRoot.querySelectorAll(".row.static, .row.closed")];
       for (const row of rows) {
         const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
         for (let t = walker.nextNode(); t; t = walker.nextNode()) {
@@ -194,7 +217,8 @@ test("no null, undefined, NaN or lone euro sign anywhere, for every fixture enti
   const states = { ...all(), ...nullFieldStates() };
   await withCard({ show_closed: true }, states, {}, async ({ card }) => {
     const count = await card.evaluate((el) => el.shadowRoot.querySelectorAll("button.row").length);
-    assert.equal(count, 8);
+    // 8 active or stale rows plus the 2 closed ones, which are expandable too.
+    assert.equal(count, 10);
     const texts = [await card.evaluate((el) => el.shadowRoot.textContent)];
     for (let i = 0; i < count; i++) {
       const r = await card.evaluate(async (el, i) => {

@@ -15,6 +15,7 @@ const MONTHS_LONG = [
 const UTILITY_NAME = { electricity: "Luce", gas: "Gas" };
 const UTILITY_ORDER = { electricity: 0, gas: 1 };
 const DASH = "—";
+const EXPANDABLE = new Set(["normal", "closed"]);
 const STATUS_TEXT = { paid: "Pagata", unpaid: "Da pagare", overdue: "Scaduta" };
 const BLOCKS = [
   ["consumption", "Consumi"],
@@ -465,7 +466,7 @@ class BillPulseCard extends LitElement {
     const labels = { title: "Titolo", entities: "Forniture", show_closed: "Mostra forniture chiuse" };
     const helpers = {
       entities: "Scegli i sensori «Riepilogo». Lascia vuoto per mostrare tutte le forniture.",
-      show_closed: "Le forniture chiuse compaiono in fondo, senza dettaglio.",
+      show_closed: "Le forniture chiuse compaiono in fondo, in grigio.",
     };
     return {
       schema: [
@@ -645,7 +646,7 @@ class BillPulseCard extends LitElement {
     const rows = this._rows(supplies);
     let body;
     if (rows.length) {
-      body = html`<ul class="rows">${rows.map((r, n) => html`<li class=${r.kind === "normal" && r.entityId === this._openId ? "open" : ""}>${this._renderRow(r, n)}</li>`)}</ul>`;
+      body = html`<ul class="rows">${rows.map((r, n) => html`<li class=${EXPANDABLE.has(r.kind) && r.entityId === this._openId ? "open" : ""}>${this._renderRow(r, n)}</li>`)}</ul>`;
     } else {
       body = html`<div class="empty">${supplies.length ? TEXT.noActive : TEXT.empty}</div>`;
     }
@@ -659,7 +660,9 @@ class BillPulseCard extends LitElement {
   }
 
   _renderRow(row, n) {
-    return row.kind === "normal" ? this._renderNormalRow(row, n) : this._renderStaticRow(row);
+    if (row.kind === "normal") return this._renderNormalRow(row, n);
+    if (row.kind === "closed") return this._renderClosedRow(row, n);
+    return this._renderStaticRow(row);
   }
 
   _tile(row) {
@@ -786,11 +789,10 @@ class BillPulseCard extends LitElement {
     </div>`;
   }
 
-  // ---- static rows (never buttons, never expandable) --------------------------------------
+  // ---- static rows (auth, unavailable: never buttons, never expandable) --------------------------------------
 
   _renderStaticRow(row) {
     if (row.kind === "auth") return this._renderAuthRow(row);
-    if (row.kind === "closed") return this._renderClosedRow(row);
     return this._renderUnavailableRow(row);
   }
 
@@ -812,9 +814,12 @@ class BillPulseCard extends LitElement {
     return TEXT.closedSupply;
   }
 
-  _renderClosedRow(row) {
+  // Closed supply: muted, at the bottom, but expandable like an active one (the provider may
+  // still report its contract, last bill and last consumption).
+  _renderClosedRow(row, n) {
     const first = [row.provider, this._closedText(row.attrs)].filter(Boolean).join(" · ");
-    return html`<div class="row static closed">
+    const open = row.entityId === this._openId;
+    return html`<button type="button" class="row closed" aria-expanded=${open ? "true" : "false"} aria-controls="bp-panel-${n}" @click=${() => this._toggle(row.entityId)}>
       <span class="tile">${ICONS[row.utility] ?? ""}</span>
       <span class="main">
         <span class="name-line">
@@ -824,7 +829,8 @@ class BillPulseCard extends LitElement {
         <span class="closed-text">${first}</span>
       </span>
       <span class="dash">${DASH}</span>
-    </div>`;
+      <span class="chevron">${CHEVRON}</span>
+    </button>${open ? this._renderPanel(row, n) : ""}`;
   }
 
   // Home Assistant reports the entity unavailable and it has no contract attributes.

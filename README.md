@@ -35,7 +35,7 @@ The integration bundles a Lovelace card, `custom:bill-pulse-card`, and registers
 ![Bill Pulse card, light theme](docs/screenshot-light.png)
 ![Bill Pulse card, dark theme](docs/screenshot-dark.png)
 
-The card shows one row per supply: last consumption, the price (or the monthly instalment) and the bill status. Tapping a row opens the detail (last day or month, last bill, due date, contract facts, when each block was last updated) and a button to open the entity. Closed supplies appear at the bottom without detail, and a supply whose credentials expired shows a message asking to sign in again. The card only presents what the integration provides (see [`docs/attributes-contract.md`](docs/attributes-contract.md)); it inherits the Home Assistant theme. Its interface is in Italian.
+The card shows one row per supply: last consumption, the price (or the monthly instalment) and the bill status. Tapping a row opens the detail (last day or month, last bill, due date, contract facts, when each block was last updated) and a button to open the entity. Closed supplies appear at the bottom, greyed out, and open the same detail, and a supply whose credentials expired shows a message asking to sign in again. The card only presents what the integration provides (see [`docs/attributes-contract.md`](docs/attributes-contract.md)); it inherits the Home Assistant theme. Its interface is in Italian.
 
 | Option | Default | Meaning |
 |---|---|---|

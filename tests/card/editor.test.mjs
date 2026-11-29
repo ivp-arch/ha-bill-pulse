@@ -44,7 +44,7 @@ test("computeHelper returns the helper texts for entities and show_closed only",
     assert.deepEqual(helpers, [
       undefined,
       "Scegli i sensori «Riepilogo». Lascia vuoto per mostrare tutte le forniture.",
-      "Le forniture chiuse compaiono in fondo, senza dettaglio.",
+      "Le forniture chiuse compaiono in fondo, in grigio.",
     ]);
   });
 });

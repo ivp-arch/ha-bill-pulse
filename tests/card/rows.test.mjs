@@ -225,19 +225,19 @@ test("missing consumption value or object shows the unavailable text", async () 
   await withCard({}, s4, {}, async ({ card }) => assert.equal((await readRows(card))[2].cost, "0,44 €/m³"));
 });
 
-test("closed and auth_required entities are static rows", async () => {
+test("auth_required and HA-unavailable entities are static rows; closed ones are buttons", async () => {
   const states = { ...loadFixture("home"), ...loadFixture("edge") };
   await withCard({ show_closed: true }, states, {}, async ({ card }) => {
     const rows = await readRows(card);
     const statics = rows.filter((r) => r.tag !== "button");
-    // closed x2, auth_required and the HA-unavailable summary are static; the others (including stale) are buttons.
-    assert.equal(statics.length, 4);
+    // auth_required and the HA-unavailable summary are static; the others (closed and stale included) are buttons.
+    assert.equal(statics.length, 2);
     for (const r of statics) {
       assert.ok(r.name);
       assert.equal(r.ariaExpanded, null);
     }
     assert.ok(statics.some((r) => r.provider === "NeN"));
-    assert.equal(rows.filter((r) => r.tag === "button").length, 5);
+    assert.equal(rows.filter((r) => r.tag === "button").length, 7);
   });
 });
 
