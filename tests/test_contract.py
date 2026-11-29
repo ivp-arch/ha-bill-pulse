@@ -1,6 +1,7 @@
 """Attribute contract v1."""
 
 import json
+from dataclasses import replace
 
 from custom_components.bill_pulse.contract import summary_attributes, summary_state
 
@@ -10,8 +11,8 @@ FORBIDDEN = {"address", "pod", "pdr", "number", "email", "holder", "contract_num
 def test_attributes_shape_and_no_pii(snapshot_ok):
     a = summary_attributes(snapshot_ok)
     assert a["contract_version"] == 1
-    assert set(a) == {"contract_version", "utility", "provider", "supply_label",
-                      "supply_status", "consumption", "contract", "last_bill", "blocks"}
+    assert set(a) == {"contract_version", "utility", "provider", "provider_name",
+                      "supply_index", "supply_label", "supply_status", "consumption", "contract", "last_bill", "blocks"}
     flat = json.dumps(a, default=str)
     assert not any(f'"{k}"' in flat for k in FORBIDDEN)
     assert "IT001E99999999" not in flat and "Via Finta" not in flat
@@ -21,6 +22,18 @@ def test_zero_is_kept_and_missing_is_null(snapshot_ok):
     a = summary_attributes(snapshot_ok)
     assert a["consumption"]["value"] == 0.0
     assert a["contract"]["annual_cap"] is None
+
+
+def test_contract_keys_include_unit(snapshot_ok):
+    a = summary_attributes(snapshot_ok)
+    assert set(a["contract"]) == {"offer_name", "unit_price", "fixed_fee_monthly", "monthly_installment",
+                                  "annual_cap", "end_date", "unit"}
+    assert a["contract"]["unit"] is None  # positional construction keeps unit unset
+
+
+def test_contract_unit_is_exposed(snapshot_ok):
+    snap = replace(snapshot_ok, contract=replace(snapshot_ok.contract, data=replace(snapshot_ok.contract.data, unit="kWh")))
+    assert summary_attributes(snap)["contract"]["unit"] == "kWh"
 
 
 def test_dates_are_iso(snapshot_ok):
@@ -45,3 +58,12 @@ def test_state_closed_wins(snapshot_closed):
 def test_unsupported_block_does_not_make_partial(snapshot_bill_unsupported):
     assert summary_state(snapshot_bill_unsupported) == "ok"
     assert summary_attributes(snapshot_bill_unsupported)["last_bill"] is None
+
+
+def test_provider_name_and_supply_index(snapshot_ok):
+    a = summary_attributes(snapshot_ok)
+    assert a["provider"] == "nen"
+    assert a["provider_name"] == "NeN"
+    assert a["supply_index"] == 1
+    second = replace(snapshot_ok, supply=replace(snapshot_ok.supply, index=2))
+    assert summary_attributes(second)["supply_index"] == 2

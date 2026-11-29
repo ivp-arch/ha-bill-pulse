@@ -1,0 +1,134 @@
+{
+  "_source": {
+    "contract_version": 1,
+    "date": "2026-11-29",
+    "generated_by": "tests/card/fixtures/generate.py"
+  },
+  "sensor.auth_riepilogo": {
+    "attributes": {
+      "blocks": {
+        "bill": {
+          "status": "ok",
+          "updated_at": "2026-11-13T07:10:00+00:00"
+        },
+        "consumption": {
+          "status": "ok",
+          "updated_at": "2026-11-13T07:10:00+00:00"
+        },
+        "contract": {
+          "status": "ok",
+          "updated_at": "2026-11-13T07:10:00+00:00"
+        }
+      },
+      "consumption": {
+        "estimated": false,
+        "granularity": "day",
+        "period": "2026-11-12",
+        "tou": null,
+        "unit": "kWh",
+        "value": 4.8
+      },
+      "contract": {
+        "annual_cap": null,
+        "end_date": "2027-12-01",
+        "fixed_fee_monthly": null,
+        "monthly_installment": 98.55,
+        "offer_name": "Tre",
+        "unit": "kWh",
+        "unit_price": 0.4265
+      },
+      "contract_version": 1,
+      "last_bill": {
+        "amount": 62.4,
+        "currency": "EUR",
+        "due_date": "2026-12-03",
+        "issue_date": "2026-11-15",
+        "status": "unpaid"
+      },
+      "provider": "nen",
+      "provider_name": "NeN",
+      "supply_index": 1,
+      "supply_label": "NeN Electricity",
+      "supply_status": "active",
+      "utility": "electricity"
+    },
+    "state": "auth_required"
+  },
+  "sensor.empty_riepilogo": {
+    "attributes": {
+      "blocks": {
+        "bill": {
+          "status": "ok",
+          "updated_at": "2026-11-13T07:10:00+00:00"
+        },
+        "consumption": {
+          "status": "ok",
+          "updated_at": "2026-11-13T07:10:00+00:00"
+        },
+        "contract": {
+          "status": "ok",
+          "updated_at": "2026-11-13T07:10:00+00:00"
+        }
+      },
+      "consumption": null,
+      "contract": null,
+      "contract_version": 1,
+      "last_bill": null,
+      "provider": "nen",
+      "provider_name": "NeN",
+      "supply_index": 1,
+      "supply_label": "NeN Gas",
+      "supply_status": "active",
+      "utility": "gas"
+    },
+    "state": "ok"
+  },
+  "sensor.gone_riepilogo": {
+    "attributes": {},
+    "state": "unavailable"
+  },
+  "sensor.stale_riepilogo": {
+    "attributes": {
+      "blocks": {
+        "bill": {
+          "status": "error",
+          "updated_at": "2026-11-11T07:10:00+00:00"
+        },
+        "consumption": {
+          "status": "error",
+          "updated_at": "2026-11-11T07:10:00+00:00"
+        },
+        "contract": {
+          "status": "error",
+          "updated_at": "2026-11-11T07:10:00+00:00"
+        }
+      },
+      "consumption": {
+        "estimated": false,
+        "granularity": "day",
+        "period": "2026-11-10",
+        "tou": null,
+        "unit": "kWh",
+        "value": 5.0
+      },
+      "contract": {
+        "annual_cap": null,
+        "end_date": null,
+        "fixed_fee_monthly": null,
+        "monthly_installment": null,
+        "offer_name": null,
+        "unit": "kWh",
+        "unit_price": 0.25
+      },
+      "contract_version": 1,
+      "last_bill": null,
+      "provider": "nen",
+      "provider_name": "NeN",
+      "supply_index": 1,
+      "supply_label": "NeN Electricity",
+      "supply_status": "active",
+      "utility": "electricity"
+    },
+    "state": "unavailable"
+  }
+}

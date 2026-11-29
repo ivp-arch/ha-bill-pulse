@@ -22,6 +22,8 @@ State: `ok` | `partial` | `unavailable` | `auth_required` | `closed`.
 | `contract_version` | int | `1` |
 | `utility` | `"electricity"` \| `"gas"` | |
 | `provider` | string | provider key, e.g. `"nen"` |
+| `provider_name` | string | provider display name, e.g. `"NeN"` |
+| `supply_index` | int ≥ 1 | 1 for the first supply of a utility on the account, 2 for the second... |
 | `supply_label` | string | English, e.g. `"NeN Electricity"`; `" 2"`, `" 3"` suffix for more supplies of the same utility. The device name shown in HA is translated; the card localizes from `utility` |
 | `supply_status` | `"active"` \| `"closed"` | |
 | `consumption` | object \| null | see below; null when never fetched or unsupported |
@@ -30,15 +32,20 @@ State: `ok` | `partial` | `unavailable` | `auth_required` | `closed`.
 | `blocks` | object | `{consumption, contract, bill}`, each `{status, updated_at}` |
 
 `consumption`: `value` (number \| null), `unit` (`"kWh"`, `"Smc"` or `"m³"`, as
-given by the provider), `period` (ISO date or provider period label \| null),
+given by the provider), `period` (ISO string \| null, see below),
 `granularity` (`"hour"` \| `"day"` \| `"month"`), `tou` (`{"F1": n, "F2": n,
 "F3": n}` \| null; electricity only), `estimated` (bool: `true` when the
 value is the provider's estimate, not a meter reading).
 
+`period` follows `granularity`: `"YYYY-MM-DDTHH:MM"` for `"hour"`, `"YYYY-MM-DD"` for `"day"`, `"YYYY-MM"` for `"month"`. It is
+`null` when the provider gives no period or its label cannot be parsed; `value`
+is kept in that case.
+
 `contract`: `offer_name`, `unit_price` (EUR per unit), `fixed_fee_monthly`
 (EUR), `monthly_installment` (EUR, fixed-installment offers only),
-`annual_cap` (same unit as consumption; null when the offer has no cap, even
-if the provider sends 0), `end_date` (ISO date). Each may be null.
+`annual_cap` (in `unit`; null when the offer has no cap, even if the provider
+sends 0), `end_date` (ISO date), `unit` (the unit `unit_price` and
+`annual_cap` refer to, e.g. `"kWh"`, `"Smc"`, `"m³"`). Each may be null.
 
 `last_bill`: `amount` (EUR \| null), `currency` (`"EUR"`), `issue_date`,
 `due_date` (ISO date \| null), `status` (`"paid"` \| `"unpaid"` \| `"overdue"`

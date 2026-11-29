@@ -1,0 +1,852 @@
+// Home Assistant may load the resource before the Lovelace panel is defined (e.g. a
+// page opened outside a dashboard): wait for it. Needs the resource as a JavaScript module.
+await customElements.whenDefined("ha-panel-lovelace");
+const LitElement = Object.getPrototypeOf(customElements.get("ha-panel-lovelace"));
+const html = LitElement.prototype.html;
+const css = LitElement.prototype.css;
+
+const CARD_VERSION = "0.2.0";
+
+const MONTHS_SHORT = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
+const MONTHS_LONG = [
+  "gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno",
+  "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre",
+];
+const UTILITY_NAME = { electricity: "Luce", gas: "Gas" };
+const UTILITY_ORDER = { electricity: 0, gas: 1 };
+const DASH = "—";
+const STATUS_TEXT = { paid: "Pagata", unpaid: "Da pagare", overdue: "Scaduta" };
+const BLOCKS = [
+  ["consumption", "Consumi"],
+  ["contract", "Contratto"],
+  ["bill", "Fattura"],
+];
+
+const TEXT = {
+  defaultTitle: "Casa",
+  empty: "Nessuna fornitura di Bill Pulse. Aggiungi l'integrazione o scegli le entità.",
+  noActive: "Nessuna fornitura attiva. Attiva «Mostra forniture chiuse» nelle opzioni della card.",
+  noConsumption: "Consumi non disponibili",
+  authExpired: "Accesso scaduto: dati non aggiornati",
+  authHint: "Reinserisci le credenziali da Impostazioni → Dispositivi e servizi.",
+  closedPill: "Chiusa",
+  closedSupply: "fornitura chiusa",
+  unavailable: "Non disponibile",
+};
+
+// Numbers are formatted only; the card never computes with them.
+const MONEY = new Intl.NumberFormat("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const PRICE = new Intl.NumberFormat("it-IT", { minimumFractionDigits: 0, maximumFractionDigits: 4 });
+const AMOUNT = new Intl.NumberFormat("it-IT", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+
+const CAP = new Intl.NumberFormat("it-IT", { minimumFractionDigits: 0, maximumFractionDigits: 2, useGrouping: "always" });
+
+/** Unit of unit_price and annual_cap: the contract's own, else the consumption's; null when neither is given. */
+const priceUnit = (a) => a.contract?.unit ?? a.consumption?.unit ?? null;
+/** "0,4265 €/kWh", or "0,4265 €" without a unit. */
+const priceText = (value, unit) => `${PRICE.format(value)} €${unit ? `/${unit}` : ""}`;
+
+/** State objects from hass.states carry entity_id in HA; make sure of it. */
+const withId = (s, id) => (s ? { ...s, entity_id: s.entity_id ?? id } : s);
+const isNum = (v) => typeof v === "number" && Number.isFinite(v);
+
+/** Splits "YYYY-MM", "YYYY-MM-DD" or "YYYY-MM-DDTHH:MM" without using Date (no timezone shifts). */
+function parseIso(value) {
+  const m = /^(\d{4})-(\d{2})(?:-(\d{2})(?:T(\d{2}):(\d{2}))?)?$/.exec(typeof value === "string" ? value : "");
+  if (!m) return null;
+  const [, y, mo, d, h, mi] = m;
+  if (Number(mo) < 1 || Number(mo) > 12) return null;
+  return { year: Number(y), month: Number(mo), day: d ? Number(d) : null, hour: h, minute: mi };
+}
+
+/** "3 dic" (no leading zero), or null when the string is not a date. */
+function formatDay(value) {
+  const p = parseIso(value);
+  return p && p.day ? `${p.day} ${MONTHS_SHORT[p.month - 1]}` : null;
+}
+
+/** "13 nov, 08:10" for an ISO datetime, in the given IANA time zone (no ICU month names). */
+function formatDateTime(value, timeZone) {
+  const t = typeof value === "string" ? Date.parse(value) : NaN;
+  if (Number.isNaN(t)) return null;
+  const options = { year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
+  let parts;
+  try {
+    parts = new Intl.DateTimeFormat("en-GB", { ...options, timeZone }).formatToParts(t);
+  } catch {
+    parts = new Intl.DateTimeFormat("en-GB", { ...options, timeZone: "UTC" }).formatToParts(t);
+  }
+  const get = (type) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${Number(get("day"))} ${MONTHS_SHORT[Number(get("month")) - 1]}, ${get("hour")}:${get("minute")}`;
+}
+
+/** "11 nov" for an ISO datetime in the given time zone. */
+function formatDateTimeDay(value, timeZone) {
+  const text = formatDateTime(value, timeZone);
+  return text ? text.split(",")[0] : null;
+}
+
+const ICONS = {
+  lock: html`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>`,
+  warning: html`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><line x1="12" y1="8" x2="12" y2="13"></line><line x1="12" y1="16.5" x2="12" y2="16.6"></line></svg>`,
+  warningSmall: html`<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><line x1="12" y1="8" x2="12" y2="13"></line><line x1="12" y1="16.5" x2="12" y2="16.6"></line></svg>`,
+  electricity: html`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"></path><path d="M10 21h4"></path><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"></path></svg>`,
+  gas: html`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.2 1-3.8 2.2-5 .2 1.6.9 2.6 1.8 3.2C11 8.6 11.3 5.6 12 3z"></path><path d="M12 21a2.2 2.2 0 0 1-2.2-2.2c0-1.4 1.2-2.2 2.2-3.6 1 1.4 2.2 2.2 2.2 3.6A2.2 2.2 0 0 1 12 21z"></path></svg>`,
+};
+const CHEVRON = html`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>`;
+
+/** Shared by setConfig and the visual editor; throwing disables the editor for YAML it cannot represent. */
+function assertBillPulseConfig(config) {
+  const { entities, title, show_closed: showClosed } = config ?? {};
+  if (entities !== undefined && !(Array.isArray(entities) && entities.every((e) => typeof e === "string"))) {
+    throw new Error("entities must be a list of entity ids");
+  }
+  if (title != null && typeof title !== "string") throw new Error("title must be a string");
+  if (showClosed !== undefined && typeof showClosed !== "boolean") throw new Error("show_closed must be true or false");
+}
+
+class BillPulseCard extends LitElement {
+  static properties = {
+    hass: { attribute: false },
+    _config: { state: true },
+    _openId: { state: true },
+    dark: { reflect: true, type: Boolean },
+  };
+
+  // Colours only through --bp-* variables (rules never read HA variables directly).
+  // Text, surfaces, dividers and link point at the Home Assistant theme; status tones are mixed
+  // 50% toward the text colour (as in the Subscription Tracker) so they keep contrast in any
+  // theme. Utility colours are fixed per theme (light / dark chosen from hass.themes.darkMode).
+  static styles = css`
+    :host {
+      --bp-text: var(--primary-text-color);
+      --bp-muted: var(--secondary-text-color);
+      --bp-divider: var(--divider-color);
+      --bp-surface: var(--secondary-background-color);
+      --bp-card: var(--ha-card-background, var(--card-background-color, transparent));
+      --bp-link: color-mix(in srgb, var(--primary-color, #009ac7) 50%, var(--bp-text));
+      --bp-ok: color-mix(in srgb, var(--success-color, #43a047) 50%, var(--bp-text));
+      --bp-ok-bg: color-mix(in srgb, var(--success-color, #43a047) 16%, transparent);
+      /* Light: 40% (not the mockup's 50%) so the 12px pill keeps >= 4.5:1 on its tint over
+         the open-row surface of HA's default light theme. */
+      --bp-warn: color-mix(in srgb, var(--warning-color, #ffa600) 40%, var(--bp-text));
+      --bp-warn-bg: color-mix(in srgb, var(--warning-color, #ffa600) 16%, transparent);
+      --bp-error: color-mix(in srgb, var(--error-color, #db4437) 50%, var(--bp-text));
+      --bp-error-bg: color-mix(in srgb, var(--error-color, #db4437) 14%, transparent);
+      --bp-neutral-bg: color-mix(in srgb, var(--bp-text) 6%, transparent);
+      --bp-electric-fg: #4f46e5;
+      --bp-electric-bg: rgba(99, 102, 241, 0.14);
+      --bp-gas-fg: #12658a;
+      --bp-gas-bg: rgba(3, 169, 244, 0.12);
+      display: block;
+    }
+    :host([dark]) {
+      --bp-warn: color-mix(in srgb, var(--warning-color, #ffa600) 50%, var(--bp-text));
+      --bp-ok-bg: color-mix(in srgb, var(--success-color, #43a047) 18%, transparent);
+      --bp-warn-bg: color-mix(in srgb, var(--warning-color, #ffa600) 18%, transparent);
+      --bp-error-bg: color-mix(in srgb, var(--error-color, #db4437) 20%, transparent);
+      --bp-neutral-bg: color-mix(in srgb, var(--bp-text) 8%, transparent);
+      --bp-electric-fg: #a5b4fc;
+      --bp-electric-bg: rgba(129, 140, 248, 0.2);
+      --bp-gas-fg: #72c5ea;
+      --bp-gas-bg: rgba(3, 169, 244, 0.16);
+    }
+    ha-card {
+      color: var(--bp-text);
+      overflow: hidden;
+    }
+    .header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 16px 16px 10px;
+    }
+    .title {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 400;
+      line-height: 1.2;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .count {
+      font-size: 13px;
+      color: var(--bp-muted);
+    }
+    .empty {
+      padding: 8px 16px 16px;
+      color: var(--bp-muted);
+    }
+    .rows {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      margin: 0;
+      padding: 5px 8px 12px;
+    }
+    /* Divider above every supply, 4px away from the rounded row (mockup). Drawn outside the li
+       so the open row's background never covers it. */
+    .rows > li {
+      position: relative;
+      border-radius: 10px;
+    }
+    .rows > li::before {
+      content: "";
+      position: absolute;
+      top: -5px;
+      left: 0;
+      right: 0;
+      border-top: 1px solid var(--bp-divider);
+    }
+    .rows > li.open {
+      background: var(--bp-surface);
+    }
+    .row {
+      display: grid;
+      grid-template-columns: 40px minmax(0, 1fr) auto auto;
+      align-items: center;
+      column-gap: 12px;
+      box-sizing: border-box;
+      width: 100%;
+      min-height: 72px;
+      padding: 10px 8px;
+      margin: 0;
+      border: 0;
+      border-radius: 10px;
+      background: none;
+      color: inherit;
+      font: inherit;
+      text-align: start;
+    }
+    button.row {
+      cursor: pointer;
+    }
+    button.row:focus-visible,
+    button.more:focus-visible {
+      outline: 2px solid var(--bp-link);
+      outline-offset: 2px;
+    }
+    button.row:focus-visible {
+      outline-offset: -2px;
+    }
+    .tile {
+      display: grid;
+      place-items: center;
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: var(--bp-neutral-bg);
+      color: var(--bp-muted);
+    }
+    .tile.electricity {
+      background: var(--bp-electric-bg);
+      color: var(--bp-electric-fg);
+    }
+    .tile.gas {
+      background: var(--bp-gas-bg);
+      color: var(--bp-gas-fg);
+    }
+    .tile.error {
+      background: var(--bp-error-bg);
+      color: var(--bp-error);
+    }
+    .main {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      overflow-wrap: anywhere;
+    }
+    .name-line {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .name {
+      font-size: 16px;
+      font-weight: 500;
+    }
+    .pill {
+      font-size: 12px;
+      font-weight: 500;
+      padding: 2px 8px;
+      border-radius: 99px;
+      background: var(--bp-neutral-bg);
+      color: var(--bp-muted);
+    }
+    .pill.paid {
+      background: var(--bp-ok-bg);
+      color: var(--bp-ok);
+    }
+    .pill.unpaid {
+      background: var(--bp-warn-bg);
+      color: var(--bp-warn);
+    }
+    .pill.overdue {
+      background: var(--bp-error-bg);
+      color: var(--bp-error);
+    }
+    .provider {
+      font-size: 13px;
+      color: var(--bp-muted);
+    }
+    .consumption {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--bp-text);
+    }
+    .consumption.missing {
+      color: var(--bp-warn);
+    }
+    .consumption svg {
+      flex: none;
+    }
+    .cost {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 3px;
+      text-align: end;
+    }
+    .cost-value {
+      font-size: 16px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .cost-meta,
+    .kpi-label,
+    .section-title {
+      font-size: 11px;
+      font-weight: 400;
+      letter-spacing: 0.06em;
+      color: var(--bp-muted);
+    }
+    .chevron {
+      display: grid;
+      place-items: center;
+      color: var(--bp-muted);
+    }
+    .chevron svg {
+      transition: transform 0.15s ease;
+    }
+    button.row[aria-expanded="true"] .chevron svg {
+      transform: rotate(180deg);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .chevron svg {
+        transition: none;
+      }
+    }
+    .panel {
+      padding: 4px 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .kpi {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+      padding: 10px 12px;
+      border: 1px solid var(--bp-divider);
+      border-radius: 10px;
+      background: var(--bp-card);
+      overflow-wrap: anywhere;
+    }
+    .kpi-value {
+      font-size: 15px;
+      font-weight: 500;
+    }
+    .facts,
+    .updates {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .facts > li,
+    .updates > li {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 13px;
+    }
+    .facts > li {
+      padding: 9px 2px;
+      border-bottom: 1px solid var(--bp-divider);
+    }
+    .updates {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .fact-label,
+    .update-label {
+      flex: none;
+      color: var(--bp-muted);
+    }
+    .fact-value,
+    .update-value {
+      min-width: 0;
+      text-align: end;
+      overflow-wrap: anywhere;
+    }
+    .update-value.warn {
+      color: var(--bp-warn);
+    }
+    .section-title {
+      margin: 0 0 6px;
+    }
+    button.more {
+      align-self: flex-start;
+      min-height: 44px;
+      padding: 0 16px;
+      border: 1px solid var(--bp-divider);
+      border-radius: 22px;
+      background: none;
+      color: var(--bp-link);
+      font: inherit;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .row.static {
+      grid-template-columns: 40px minmax(0, 1fr) auto;
+      padding: 12px 8px;
+      min-height: 64px;
+    }
+    .row.static.auth {
+      grid-template-columns: 40px minmax(0, 1fr);
+      align-items: start;
+      min-height: 72px;
+    }
+    .muted-name {
+      color: var(--bp-muted);
+    }
+    .provider-inline {
+      font-size: inherit;
+      font-weight: 400;
+      color: var(--bp-muted);
+    }
+    .auth-error {
+      font-size: 14px;
+      color: var(--bp-error);
+    }
+    .auth-hint,
+    .closed-text,
+    .dash {
+      color: var(--bp-muted);
+    }
+    .auth-hint,
+    .closed-text {
+      font-size: 13px;
+    }
+    .dash {
+      font-size: 16px;
+    }
+  `;
+
+  static getStubConfig() {
+    return {};
+  }
+
+  // Visual editor (static getConfigForm): HA renders this schema with its own controls.
+  static getConfigForm() {
+    const labels = { title: "Titolo", entities: "Forniture", show_closed: "Mostra forniture chiuse" };
+    const helpers = {
+      entities: "Scegli i sensori «Riepilogo». Lascia vuoto per mostrare tutte le forniture.",
+      show_closed: "Le forniture chiuse compaiono in fondo, senza dettaglio.",
+    };
+    return {
+      schema: [
+        { name: "title", selector: { text: {} } },
+        {
+          name: "entities",
+          selector: { entity: { multiple: true, filter: { domain: "sensor", integration: "bill_pulse" } } },
+        },
+        { name: "show_closed", default: false, selector: { boolean: {} } },
+      ],
+      computeLabel: (schema) => labels[schema.name],
+      computeHelper: (schema) => helpers[schema.name],
+      assertConfig: assertBillPulseConfig,
+    };
+  }
+
+  setConfig(config) {
+    assertBillPulseConfig(config);
+    this._config = {
+      show_closed: false,
+      ...config,
+      title: config?.title ?? TEXT.defaultTitle, // null (cleared in YAML) means the default
+      entities: config?.entities ?? [],
+    };
+  }
+
+  getCardSize() {
+    return 3;
+  }
+
+  willUpdate(changed) {
+    if (changed.has("hass")) this.dark = this.hass?.themes?.darkMode === true;
+  }
+
+  // ---- supply discovery ------------------------------------------------------------------
+
+  /** Entity states to show, in display order (before the show_closed filter). */
+  _supplies() {
+    const states = this.hass?.states ?? {};
+    const explicit = this._config?.entities ?? [];
+    if (explicit.length) {
+      return explicit.map((id) => withId(states[id], id)).filter((s) => s && this._isSupplyState(s));
+    }
+    const registry = this.hass?.entities;
+    let found;
+    if (registry) {
+      found = Object.values(registry)
+        .filter((e) => e.platform === "bill_pulse" && !e.hidden)
+        .map((e) => ({ e, s: withId(states[e.entity_id], e.entity_id) }))
+        .filter(({ e, s }) => s && (s.attributes?.contract_version !== undefined || this._isRestoredSummary(e, s)))
+        .map(({ s }) => s);
+    } else {
+      found = Object.entries(states)
+        .filter(([id, s]) => id.startsWith("sensor.") && s.attributes?.contract_version !== undefined && s.attributes?.supply_status !== undefined)
+        .map(([id, s]) => withId(s, id));
+    }
+    return this._sorted(found);
+  }
+
+  // A summary sensor restored by HA while its entry is not set up (provider down, credentials
+  // rejected) has no attributes; value sensors (other translation keys) are not supplies.
+  _isRestoredSummary(entry, s) {
+    return entry.translation_key === "summary" && (s.state === "unavailable" || s.state === "unknown");
+  }
+
+  // Explicit entities: a state without contract_version counts only when HA reports it unavailable.
+  _isSupplyState(s) {
+    return s.attributes?.contract_version !== undefined || s.state === "unavailable" || s.state === "unknown";
+  }
+
+  _sorted(list) {
+    // Active supplies first, then unavailable entities (no data to order by), then closed ones.
+    const rank = (s) => ({ unavailable: 1, closed: 2 })[this._kind(s)] ?? 0;
+    const util = (s) => UTILITY_ORDER[s.attributes?.utility] ?? 9;
+    return [...list].sort(
+      (a, b) =>
+        rank(a) - rank(b) ||
+        util(a) - util(b) ||
+        String(a.attributes?.provider_name ?? "").localeCompare(String(b.attributes?.provider_name ?? "")) ||
+        (a.attributes?.supply_index ?? 1) - (b.attributes?.supply_index ?? 1),
+    );
+  }
+
+  /** "normal" | "closed" | "auth" | "unavailable": how a row is drawn. */
+  _kind(s) {
+    if (s.attributes?.contract_version === undefined) return "unavailable";
+    if (s.state === "closed" || s.attributes.supply_status === "closed") return "closed";
+    if (s.state === "auth_required") return "auth";
+    return "normal";
+  }
+
+  /** Row models for rendering, honouring show_closed. */
+  _rows(supplies = this._supplies()) {
+    const rows = supplies.map((s) => {
+      const a = s.attributes ?? {};
+      return {
+        entityId: s.entity_id,
+        kind: this._kind(s),
+        state: s.state,
+        attrs: a,
+        utility: a.utility,
+        name: this._supplyName(s),
+        provider: a.provider_name ?? a.provider ?? null,
+      };
+    });
+    return this._config?.show_closed ? rows : rows.filter((r) => r.kind !== "closed");
+  }
+
+  _supplyName(s) {
+    const a = s.attributes ?? {};
+    const base = UTILITY_NAME[a.utility];
+    if (s.attributes?.contract_version === undefined) return s.entity_id ?? DASH;
+    if (!base) return a.friendly_name ?? s.entity_id ?? DASH;
+    return a.supply_index > 1 ? `${base} ${a.supply_index}` : base;
+  }
+
+  // ---- formatting (display only) ----------------------------------------------------------
+
+  _consumptionLine(a) {
+    const missing = !a.consumption || !isNum(a.consumption.value);
+    return missing
+      ? html`<span class="consumption missing">${ICONS.warningSmall}<span>${TEXT.noConsumption}</span></span>`
+      : html`<span class="consumption">${this._consumptionText(a)}</span>`;
+  }
+
+  _consumptionText(a) {
+    const c = a.consumption;
+    if (!c || !isNum(c.value)) return TEXT.noConsumption;
+    let text = `${AMOUNT.format(c.value)} ${c.unit ?? ""}`.trim();
+    const p = parseIso(c.period);
+    if (p) {
+      if (c.granularity === "month" && p.day === null) text += ` a ${MONTHS_LONG[p.month - 1]} ${p.year}`;
+      else if (c.granularity === "day" && p.day !== null) text += ` il ${p.day} ${MONTHS_SHORT[p.month - 1]}`;
+      else if (c.granularity === "hour" && p.hour !== undefined) text += ` alle ${p.hour}:${p.minute} del ${p.day} ${MONTHS_SHORT[p.month - 1]}`;
+    }
+    return c.estimated ? `${text} (stima)` : text;
+  }
+
+  /** { value, meta } for the cost column. */
+  _cost(a) {
+    const k = a.contract;
+    if (k && isNum(k.monthly_installment)) return { value: `${MONEY.format(k.monthly_installment)} €`, meta: "RATA MENSILE" };
+    if (k && isNum(k.unit_price)) return { value: priceText(k.unit_price, priceUnit(a)), meta: "PREZZO" };
+    return { value: DASH, meta: null };
+  }
+
+  /** { tone, text } for the bill pill, or null. */
+  _pill(a) {
+    const b = a.last_bill;
+    if (!b) return null;
+    const due = formatDay(b.due_date);
+    if (b.status === "paid") return { tone: "paid", text: "Pagata" };
+    if (b.status === "unpaid") return { tone: "unpaid", text: due ? `Da pagare · ${due}` : "Da pagare" };
+    if (b.status === "overdue") return { tone: "overdue", text: due ? `Scaduta · ${due}` : "Scaduta" };
+    return null;
+  }
+
+  _countText(rows) {
+    // Unavailable entities are rows but not active supplies.
+    const closed = rows.filter((r) => r.kind === "closed").length;
+    const active = rows.filter((r) => r.kind !== "closed" && r.kind !== "unavailable").length;
+    let text = active === 1 ? "1 fornitura attiva" : `${active} forniture attive`;
+    if (this._config.show_closed && closed > 0) text += closed === 1 ? " · 1 chiusa" : ` · ${closed} chiuse`;
+    return text;
+  }
+
+  // ---- rendering --------------------------------------------------------------------------
+
+  render() {
+    if (!this._config) return html``;
+    const supplies = this._supplies();
+    const rows = this._rows(supplies);
+    let body;
+    if (rows.length) {
+      body = html`<ul class="rows">${rows.map((r, n) => html`<li class=${r.kind === "normal" && r.entityId === this._openId ? "open" : ""}>${this._renderRow(r, n)}</li>`)}</ul>`;
+    } else {
+      body = html`<div class="empty">${supplies.length ? TEXT.noActive : TEXT.empty}</div>`;
+    }
+    return html`<ha-card>
+      <div class="header">
+        <h2 class="title">${this._config.title}</h2>
+        ${rows.length ? html`<div class="count">${this._countText(rows)}</div>` : ""}
+      </div>
+      ${body}
+    </ha-card>`;
+  }
+
+  _renderRow(row, n) {
+    return row.kind === "normal" ? this._renderNormalRow(row, n) : this._renderStaticRow(row);
+  }
+
+  _tile(row) {
+    return html`<span class="tile ${row.utility ?? ""}">${ICONS[row.utility] ?? ""}</span>`;
+  }
+
+  _renderNormalRow(row, n) {
+    const a = row.attrs;
+    const pill = this._pill(a);
+    const cost = this._cost(a);
+    const open = row.entityId === this._openId;
+    return html`<button type="button" class="row" aria-expanded=${open ? "true" : "false"} aria-controls="bp-panel-${n}" @click=${() => this._toggle(row.entityId)}>
+      ${this._tile(row)}
+      <span class="main">
+        <span class="name-line">
+          <span class="name">${row.name}</span>
+          ${pill ? html`<span class="pill ${pill.tone}">${pill.text}</span>` : ""}
+        </span>
+        <span class="provider">${row.provider ?? ""}</span>
+        ${this._consumptionLine(a)}
+      </span>
+      <span class="cost">
+        <span class="cost-value">${cost.value}</span>
+        ${cost.meta ? html`<span class="cost-meta">${cost.meta}</span>` : ""}
+      </span>
+      <span class="chevron">${CHEVRON}</span>
+    </button>${open ? this._renderPanel(row, n) : ""}`;
+  }
+
+  _toggle(entityId) {
+    this._openId = this._openId === entityId ? null : entityId;
+  }
+
+  _more(entityId) {
+    const ev = new Event("hass-more-info", { bubbles: true, composed: true });
+    ev.detail = { entityId };
+    this.dispatchEvent(ev);
+  }
+
+  // ---- detail panel -----------------------------------------------------------------------
+
+  /** Three KPI tiles as [label, value] pairs. */
+  _kpis(a) {
+    const c = a.consumption;
+    const hasValue = c && isNum(c.value);
+    const p = hasValue ? parseIso(c.period) : null;
+    let label = "CONSUMI";
+    if (hasValue && c.granularity === "day") label = "ULTIMO GIORNO";
+    else if (hasValue && c.granularity === "hour") label = "ULTIMA ORA";
+    else if (hasValue && c.granularity === "month" && p) label = `${MONTHS_LONG[p.month - 1]} ${p.year}`.toUpperCase();
+    const consumption = hasValue ? `${AMOUNT.format(c.value)} ${c.unit ?? ""}`.trim() : DASH;
+    const b = a.last_bill;
+    const bill = b && isNum(b.amount) ? `${MONEY.format(b.amount)} €` : DASH;
+    const due = b && (b.status === "unpaid" || b.status === "overdue") ? formatDay(b.due_date) : null;
+    return [
+      [label, consumption],
+      ["ULTIMA FATTURA", bill],
+      due ? ["SCADENZA", due] : ["STATO", STATUS_TEXT[b?.status] ?? DASH],
+    ];
+  }
+
+  /** Contract facts as [label, value]; null values are omitted. */
+  _facts(a) {
+    const k = a.contract;
+    if (!k) return [];
+    const unit = priceUnit(a);
+    const facts = [];
+    if (k.offer_name) facts.push(["Offerta", String(k.offer_name)]);
+    if (isNum(k.unit_price)) facts.push([a.utility === "gas" ? "Prezzo gas" : "Prezzo energia", priceText(k.unit_price, unit)]);
+    if (isNum(k.fixed_fee_monthly)) facts.push(["Quota fissa", `${MONEY.format(k.fixed_fee_monthly)} €/mese`]);
+    if (isNum(k.monthly_installment)) facts.push(["Rata mensile", `${MONEY.format(k.monthly_installment)} €`]);
+    if (isNum(k.annual_cap)) facts.push(["Tetto annuo", `${CAP.format(k.annual_cap)} ${unit ?? ""}`.trim()]);
+    const end = parseIso(k.end_date);
+    if (end && end.day) facts.push(["Fine contratto", `${end.day} ${MONTHS_SHORT[end.month - 1]} ${end.year}`]);
+    return facts;
+  }
+
+  /** { text, warn } for the "last update" line of one data block. */
+  _blockUpdate(block) {
+    const tz = this.hass?.config?.time_zone;
+    switch (block?.status) {
+      case "ok":
+        return { text: formatDateTime(block.updated_at, tz) ?? DASH, warn: false };
+      case "error": {
+        const day = formatDateTimeDay(block.updated_at, tz);
+        return { text: day ? `Non disponibili · ultimo dato ${day}` : "Non disponibili", warn: true };
+      }
+      case "unsupported":
+        return { text: "Non fornito", warn: false };
+      case "pending":
+        return { text: "In attesa", warn: false };
+      default:
+        return { text: DASH, warn: false };
+    }
+  }
+
+  _renderPanel(row, n) {
+    const a = row.attrs;
+    const facts = this._facts(a);
+    const blocks = a.blocks;
+    return html`<div class="panel" id="bp-panel-${n}">
+      <div class="kpis">
+        ${this._kpis(a).map(
+          ([label, value]) => html`<div class="kpi"><span class="kpi-label">${label}</span><span class="kpi-value">${value}</span></div>`,
+        )}
+      </div>
+      ${facts.length
+        ? html`<ul class="facts">
+            ${facts.map(([l, v]) => html`<li class="fact"><span class="fact-label">${l}</span><span class="fact-value">${v}</span></li>`)}
+          </ul>`
+        : ""}
+      ${blocks && typeof blocks === "object"
+        ? html`<div>
+            <h3 class="section-title">ULTIMO AGGIORNAMENTO</h3>
+            <ul class="updates">
+              ${BLOCKS.map(([key, label]) => {
+                const u = this._blockUpdate(blocks[key]);
+                return html`<li class="update"><span class="update-label">${label}</span><span class="update-value ${u.warn ? "warn" : ""}">${u.text}</span></li>`;
+              })}
+            </ul>
+          </div>`
+        : ""}
+      <button type="button" class="more" @click=${() => this._more(row.entityId)}>Dettagli entità</button>
+    </div>`;
+  }
+
+  // ---- static rows (never buttons, never expandable) --------------------------------------
+
+  _renderStaticRow(row) {
+    if (row.kind === "auth") return this._renderAuthRow(row);
+    if (row.kind === "closed") return this._renderClosedRow(row);
+    return this._renderUnavailableRow(row);
+  }
+
+  _renderAuthRow(row) {
+    return html`<div class="row static auth">
+      <span class="tile error">${ICONS.lock}</span>
+      <span class="main">
+        <span class="name">${row.name}${row.provider ? html` · <span class="provider provider-inline">${row.provider}</span>` : ""}</span>
+        <span class="auth-error">${TEXT.authExpired}</span>
+        <span class="auth-hint">${TEXT.authHint}</span>
+      </span>
+    </div>`;
+  }
+
+  /** "contratto terminato il 1 dic 2025" or "fornitura chiusa". */
+  _closedText(a) {
+    const end = parseIso(a.contract?.end_date);
+    if (end && end.day) return `contratto terminato il ${end.day} ${MONTHS_SHORT[end.month - 1]} ${end.year}`;
+    return TEXT.closedSupply;
+  }
+
+  _renderClosedRow(row) {
+    const first = [row.provider, this._closedText(row.attrs)].filter(Boolean).join(" · ");
+    return html`<div class="row static closed">
+      <span class="tile">${ICONS[row.utility] ?? ""}</span>
+      <span class="main">
+        <span class="name-line">
+          <span class="name muted-name">${row.name}</span>
+          <span class="pill closed">${TEXT.closedPill}</span>
+        </span>
+        <span class="closed-text">${first}</span>
+      </span>
+      <span class="dash">${DASH}</span>
+    </div>`;
+  }
+
+  // Home Assistant reports the entity unavailable and it has no contract attributes.
+  _renderUnavailableRow(row) {
+    return html`<div class="row static unavailable">
+      <span class="tile">${ICONS.warning}</span>
+      <span class="main">
+        <span class="name">${row.name}</span>
+        <span class="closed-text">${TEXT.unavailable}</span>
+      </span>
+      <span class="dash">${DASH}</span>
+    </div>`;
+  }
+}
+
+if (!customElements.get("bill-pulse-card")) {
+  customElements.define("bill-pulse-card", BillPulseCard);
+}
+
+window.customCards = window.customCards || [];
+if (!window.customCards.some((c) => c.type === "bill-pulse-card")) {
+  window.customCards.push({
+    type: "bill-pulse-card",
+    name: "Bill Pulse Card",
+    description: "Forniture di luce e gas di casa.",
+    preview: true,
+  });
+}
+
+console.info(`%c BILL-PULSE-CARD %c ${CARD_VERSION} `, "color:white;background:royalblue", "");

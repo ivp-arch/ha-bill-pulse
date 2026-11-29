@@ -13,6 +13,8 @@ Supported providers in this version: **NeN**. Eni Plenitude and Octopus Energy a
 3. Settings → Devices & services → Add integration → **Bill Pulse**.
 4. Choose the provider and enter your customer-area credentials.
 
+The folder includes `www/`, which holds the dashboard card: copy the whole `custom_components/bill_pulse` folder, not only the Python files. After updating the integration, reload the browser emptying its cache (hard reload) so the new card is loaded. To check the version, open the browser console and look for `BILL-PULSE-CARD 0.2.0`.
+
 Requires Home Assistant 2026.10 or later.
 
 ## What it creates
@@ -26,6 +28,32 @@ Consumption, contract and bill are updated independently (NeN: every 6 hours): i
 
 If the provider rejects the credentials, Home Assistant asks you to enter the password again.
 
+## Dashboard card
+
+The integration bundles a Lovelace card, `custom:bill-pulse-card`, and registers it by itself: there is nothing else to install. It serves the file at `/bill_pulse/bill-pulse-card.js?v=<version>` and adds it as a dashboard resource (if your dashboards' resources are managed in YAML, it is loaded as an extra frontend module instead).
+
+![Bill Pulse card, light theme](docs/screenshot-light.png)
+![Bill Pulse card, dark theme](docs/screenshot-dark.png)
+
+The card shows one row per supply: last consumption, the price (or the monthly instalment) and the bill status. Tapping a row opens the detail (last day or month, last bill, due date, contract facts, when each block was last updated) and a button to open the entity. Closed supplies appear at the bottom without detail, and a supply whose credentials expired shows a message asking to sign in again. The card only presents what the integration provides (see [`docs/attributes-contract.md`](docs/attributes-contract.md)); it inherits the Home Assistant theme. Its interface is in Italian.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `title` | `Casa` | Card title |
+| `entities` | all | List of **Summary** sensors to show; empty shows every visible Bill Pulse supply (hidden entities are skipped) |
+| `show_closed` | `false` | Also show closed supplies |
+
+```yaml
+type: custom:bill-pulse-card
+title: Casa
+show_closed: false
+entities:
+  - sensor.home_luce_riepilogo
+  - sensor.home_gas_riepilogo
+```
+
+The visual editor offers the same options. A **Summary** sensor that Home Assistant reports as unavailable (for example after a restart while the provider is down or the credentials were rejected) is shown as "Non disponibile", after the active supplies and not counted among them; this applies both to automatic discovery and to sensors listed in `entities`.
+
 ## Personal data
 
 - Credentials are stored in the Home Assistant configuration and therefore **in backups too**. For NeN the password is stored, because the service offers no refresh token.
@@ -33,7 +61,7 @@ If the provider rejects the credentials, Home Assistant asks you to enter the pa
 
 ## Development
 
-See [`CLAUDE.md`](CLAUDE.md) for architecture, invariants and commands (`pytest -q`).
+See [`CLAUDE.md`](CLAUDE.md) for architecture, invariants and commands (`pytest -q`, `npm ci && npm test`).
 
 ## Credits
 

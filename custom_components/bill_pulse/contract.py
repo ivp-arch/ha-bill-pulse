@@ -10,6 +10,7 @@ from datetime import date, datetime
 from typing import Any
 
 from .models import BlockStatus, SupplySnapshot, SupplyStatus
+from .providers import PROVIDERS
 
 CONTRACT_VERSION = 1
 
@@ -24,6 +25,11 @@ def _plain(data: Any) -> dict[str, Any] | None:
     if data is None:
         return None
     return {k: _iso(v) for k, v in asdict(data).items()}
+
+
+def _provider_name(key: str) -> str:
+    cls = PROVIDERS.get(key)
+    return cls.NAME if cls else key
 
 
 def summary_state(s: SupplySnapshot) -> str:
@@ -45,6 +51,8 @@ def summary_attributes(s: SupplySnapshot) -> dict[str, Any]:
         "contract_version": CONTRACT_VERSION,
         "utility": str(s.supply.utility),
         "provider": s.supply.provider,
+        "provider_name": _provider_name(s.supply.provider),
+        "supply_index": s.supply.index,
         "supply_label": s.supply.label,
         "supply_status": str(s.supply.status),
         "consumption": _plain(s.consumption.data),

@@ -1,0 +1,12 @@
+{
+  "name": "bill-pulse-card-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"tests/card/*.test.mjs\""
+  },
+  "devDependencies": {
+    "lit": "3.3.3",
+    "playwright": "1.63.0"
+  }
+}

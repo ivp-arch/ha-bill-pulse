@@ -75,6 +75,7 @@ class Contract:
     monthly_installment: float | None
     annual_cap: float | None
     end_date: date | None
+    unit: str | None = None  # unit of unit_price and annual_cap, e.g. "kWh"
 
 
 @dataclass(frozen=True)

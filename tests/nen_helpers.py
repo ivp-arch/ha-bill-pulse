@@ -53,7 +53,8 @@ def rejected() -> ClientError:
     return ClientError({"Error": {"Code": "NotAuthorizedException", "Message": "x"}}, "InitiateAuth")
 
 
-def mock_backend(aioclient_mock, home_contexts="home_contexts.json", fail_ee_consumption=False):
+def mock_backend(aioclient_mock, home_contexts="home_contexts.json", fail_ee_consumption=False,
+                 ga_consumptions="consumptions_ga_months.json"):
     if fail_ee_consumption:
         aioclient_mock.get(f"{API}/consumptions/b2c/global-consumptions?supplyId=sup-ee-1", status=500)
     aioclient_mock.get(f"{API}/profile/home-contexts", json=load(home_contexts))
@@ -63,7 +64,7 @@ def mock_backend(aioclient_mock, home_contexts="home_contexts.json", fail_ee_con
     aioclient_mock.get(f"{API}/subscriptions/contract/sub-ee-2", json=load("contract_ee.json"))
     aioclient_mock.get(f"{API}/miaproxy-auth/users/subscription-detail", json=load("subscription_detail.json"))
     aioclient_mock.get(f"{API}/consumptions/b2c/global-consumptions?supplyId=sup-ee-1", json=load("consumptions_ee_2g.json"))
-    aioclient_mock.get(f"{API}/consumptions/b2c/global-consumptions?supplyId=sup-ga-1", json=load("consumptions_ga_months.json"))
+    aioclient_mock.get(f"{API}/consumptions/b2c/global-consumptions?supplyId=sup-ga-1", json=load(ga_consumptions))
     aioclient_mock.get(f"{API}/consumptions/b2c/global-consumptions?supplyId=sup-ee-2", json=load("consumptions_ee_2g.json"))
     aioclient_mock.get(f"{API}/bills/details/home-1", json=load("bills.json"))
     aioclient_mock.get(f"{API}/bills/details/home-2", json={"invoices": []})

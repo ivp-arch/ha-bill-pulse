@@ -9,7 +9,7 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClien
 from custom_components.bill_pulse.models import BillStatus, Granularity, SupplyStatus, Utility
 from custom_components.bill_pulse.providers import PROVIDERS
 from custom_components.bill_pulse.providers.base import ProviderAuthError, ProviderError
-from custom_components.bill_pulse.providers.nen import NenProvider, parse_number
+from custom_components.bill_pulse.providers.nen import NenProvider, _month_period, parse_number
 
 from .nen_helpers import API, install_fake_cognito, load, make_provider, mock_backend, rejected
 
@@ -65,7 +65,27 @@ async def test_daily_consumption_from_2g_keeps_zero(nen):
 async def test_monthly_gas_fallback(nen):
     ga = (await supplies_by_utility(nen))[Utility.GAS]
     c = await nen.async_fetch_consumption(ga)
-    assert (c.granularity, c.unit, c.value, c.period) == (Granularity.MONTH, "m³", 12.21, "Dec, 2025")
+    assert (c.granularity, c.unit, c.value, c.period) == (Granularity.MONTH, "m³", 12.21, "2025-12")
+
+
+def test_month_period_is_iso():
+    assert _month_period("Dec, 2025") == "2025-12"
+    assert _month_period("Jan, 2026") == "2026-01"
+
+
+def test_month_period_unparsable_label_helper():
+    assert _month_period("Dicembre") is None
+    assert _month_period(None) is None
+    assert _month_period("Dec, 25") is None
+
+
+async def test_month_period_unparsable_is_none(hass, aioclient_mock, monkeypatch):
+    install_fake_cognito(monkeypatch)
+    mock_backend(aioclient_mock, ga_consumptions="consumptions_ga_months_bad_label.json")
+    provider = make_provider(hass)
+    ga = (await supplies_by_utility(provider))[Utility.GAS]
+    c = await provider.async_fetch_consumption(ga)
+    assert (c.period, c.value) == (None, 12.21)
 
 
 async def test_installment_includes_discount(nen):
@@ -85,6 +105,12 @@ async def test_annual_cap_from_consumption_already_read(nen):
     contract = await nen.async_fetch_contract(ee)
     assert contract.annual_cap == 2700.0
     assert contract.monthly_installment == 98.55
+
+
+async def test_contract_unit_follows_the_utility(nen):
+    supplies = await supplies_by_utility(nen)
+    assert (await nen.async_fetch_contract(supplies[Utility.ELECTRICITY])).unit == "kWh"
+    assert (await nen.async_fetch_contract(supplies[Utility.GAS])).unit == "m³"
 
 
 async def test_zero_annual_cap_means_no_cap(nen):

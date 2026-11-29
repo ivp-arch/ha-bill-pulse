@@ -9,3 +9,6 @@ CONF_PROVIDER = "provider"
 # Supplies the user chose to hide. Exclusions (not inclusions) so a supply
 # added to the account later shows up by default.
 CONF_EXCLUDED = "excluded_supplies"
+
+CARD_FILENAME = "bill-pulse-card.js"
+CARD_URL_PATH = f"/{DOMAIN}/{CARD_FILENAME}"

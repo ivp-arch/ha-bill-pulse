@@ -60,6 +60,20 @@ def _make_cognito(username: str):
     return Cognito(COGNITO_USER_POOL_ID, COGNITO_CLIENT_ID, username=username)
 
 
+_MONTHS = {m: i for i, m in enumerate(
+    ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"), 1)}
+
+
+def _month_period(label: str | None) -> str | None:
+    """Convert NeN's "Dec, 2025" label to "2025-12" (fixed table: no locale)."""
+    if not isinstance(label, str):
+        return None
+    month, sep, year = (part.strip() for part in label.partition(","))
+    if not sep or month not in _MONTHS or not (year.isdigit() and len(year) == 4):
+        return None
+    return f"{year}-{_MONTHS[month]:02d}"
+
+
 def parse_number(value: Any) -> float | None:
     """Parse numbers as NeN sends them ("0,13943", 12.5, "" or null)."""
     if value is None or isinstance(value, bool):
@@ -229,7 +243,8 @@ class NenProvider(Provider):
                 value = parse_number(month.get("estimatedConsumption"))
             if value is not None:
                 return Consumption(
-                    value, unit, month.get("period"), Granularity.MONTH, estimated=estimated
+                    value, unit, _month_period(month.get("period")), Granularity.MONTH,
+                    estimated=estimated
                 )
 
         return Consumption(None, unit, None, Granularity.MONTH)
@@ -265,6 +280,7 @@ class NenProvider(Provider):
             monthly_installment=installment,
             annual_cap=annual_cap,
             end_date=_parse_date(data.get("renewalDate")),
+            unit=_UNIT[supply.utility],
         )
 
     async def async_fetch_bill(self, supply: Supply) -> Bill:
