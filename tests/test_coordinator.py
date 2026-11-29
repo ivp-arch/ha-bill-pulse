@@ -110,3 +110,19 @@ async def test_closed_supplies_failures_do_not_fail_update(hass):
     provider.fail_all_blocks = True
     data = await make_coordinator(hass, provider)._async_update_data()
     assert set(data) == {"ee1", "ga1"}
+
+
+async def test_closed_supply_failure_logs_debug_not_warning(hass, caplog):
+    from .conftest import FakeProvider
+
+    class AllClosed(FakeProvider):
+        all_closed = True
+
+    caplog.set_level(logging.DEBUG, logger="custom_components.bill_pulse")
+    provider = AllClosed()
+    provider.fail_consumption = True
+    await make_coordinator(hass, provider)._async_update_data()
+    records = [r for r in caplog.records if "consumption block unavailable" in r.getMessage()]
+    assert records
+    assert all(r.levelno == logging.DEBUG for r in records)
+    assert provider.SECRET_ID not in caplog.text

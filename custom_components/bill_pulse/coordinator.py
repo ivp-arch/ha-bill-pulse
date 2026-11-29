@@ -91,8 +91,11 @@ class BillPulseCoordinator(DataUpdateCoordinator[dict[str, SupplySnapshot]]):
         except ProviderAuthError as err:
             raise ConfigEntryAuthFailed("credentials rejected") from err
         except (ProviderError, *_PARSE_ERRORS):
-            # No exception text: it may contain provider ids.
-            _LOGGER.warning(
+            # No exception text: it may contain provider ids. Closed supplies
+            # often have no data left, so their failures are only debug noise.
+            level = logging.DEBUG if supply.status is SupplyStatus.CLOSED else logging.WARNING
+            _LOGGER.log(
+                level,
                 "%s %s: %s block unavailable, keeping last value",
                 self.provider.NAME, supply.utility, name,
             )

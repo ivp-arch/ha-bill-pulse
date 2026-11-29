@@ -256,12 +256,14 @@ class NenProvider(Provider):
                 _LOGGER.debug("NeN: unit price unavailable for %s", supply.label)
 
         annual = (self._consumption_raw.get(supply.key) or {}).get("annualConsumptions") or {}
+        # NeN sends 0 when the offer has no annual cap (gas).
+        annual_cap = parse_number(annual.get("maxConsumption")) or None
         return Contract(
             offer_name=supply.private_ref.get("offer_name"),
             unit_price=unit_price,
             fixed_fee_monthly=None,
             monthly_installment=installment,
-            annual_cap=parse_number(annual.get("maxConsumption")),
+            annual_cap=annual_cap,
             end_date=_parse_date(data.get("renewalDate")),
         )
 

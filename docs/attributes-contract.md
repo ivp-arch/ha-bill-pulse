@@ -37,8 +37,8 @@ value is the provider's estimate, not a meter reading).
 
 `contract`: `offer_name`, `unit_price` (EUR per unit), `fixed_fee_monthly`
 (EUR), `monthly_installment` (EUR, fixed-installment offers only),
-`annual_cap` (same unit as consumption), `end_date` (ISO date). Each may be
-null.
+`annual_cap` (same unit as consumption; null when the offer has no cap, even
+if the provider sends 0), `end_date` (ISO date). Each may be null.
 
 `last_bill`: `amount` (EUR \| null), `currency` (`"EUR"`), `issue_date`,
 `due_date` (ISO date \| null), `status` (`"paid"` \| `"unpaid"` \| `"overdue"`

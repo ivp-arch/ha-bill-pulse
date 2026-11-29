@@ -87,6 +87,13 @@ async def test_annual_cap_from_consumption_already_read(nen):
     assert contract.monthly_installment == 98.55
 
 
+async def test_zero_annual_cap_means_no_cap(nen):
+    # NeN sends maxConsumption 0 for gas, which has no annual cap.
+    ga = (await supplies_by_utility(nen))[Utility.GAS]
+    await nen.async_fetch_consumption(ga)
+    assert (await nen.async_fetch_contract(ga)).annual_cap is None
+
+
 async def test_bill_pay_ok_is_paid(nen):
     ga = (await supplies_by_utility(nen))[Utility.GAS]
     bill = await nen.async_fetch_bill(ga)
