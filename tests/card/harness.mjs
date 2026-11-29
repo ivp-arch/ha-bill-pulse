@@ -222,9 +222,12 @@ export async function setHass(card, patch) {
  * WCAG contrast of every text element (direct non-empty text node) and SVG icon in the card's
  * shadow DOM against its effective background. Returns [{ text, ratio, kind: "text" | "graphic", size, weight }]
  * (size = computed font-size in px, weight = computed font-weight; informational, for per-element thresholds).
+ * `fills`: selectors of graphics drawn with background-color (e.g. bar fills); each match is reported
+ * as kind "graphic" with the lower ratio of its colour against its parent's background (the track)
+ * and against the background around that parent.
  */
-export async function contrastReport(page) {
-  return page.evaluate(() => {
+export async function contrastReport(page, { fills = [] } = {}) {
+  return page.evaluate((fills) => {
     const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
     ctx.canvas.width = ctx.canvas.height = 1;
     // Paint the CSS colour on a 1x1 canvas: always yields sRGB, even for color-mix() or other spaces.
@@ -304,6 +307,16 @@ export async function contrastReport(page) {
         weight: Number(style.fontWeight),
       });
     }
+    for (const sel of fills) {
+      for (const el of card.shadowRoot.querySelectorAll(sel)) {
+        if (hidden(el)) continue;
+        const track = parentOf(el);
+        const color = rgba(getComputedStyle(el).backgroundColor);
+        color.a *= opacityOf(el);
+        const ratios = [background(track), background(parentOf(track))].map((bg) => ratio(over(color, bg), bg));
+        report.push({ text: sel, ratio: Math.round(Math.min(...ratios) * 100) / 100, kind: "graphic", size: 0, weight: 0 });
+      }
+    }
     return report;
-  });
+  }, fills);
 }

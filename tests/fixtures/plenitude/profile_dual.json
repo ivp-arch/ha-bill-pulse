@@ -1,0 +1,20 @@
+{
+  "fornitureClienteMidori4FE": [
+    {
+      "contractId": 3000000001,
+      "houseId": 4000000001,
+      "clientType": "LIGHT",
+      "lightCode": "IT001E00000000",
+      "gasCode": "00880000000000",
+      "contractPower": "3"
+    },
+    {
+      "contractId": 3000000001,
+      "houseId": 4000000002,
+      "clientType": "GAS",
+      "lightCode": "IT001E00000000",
+      "gasCode": "00880000000000",
+      "contractPower": null
+    }
+  ]
+}

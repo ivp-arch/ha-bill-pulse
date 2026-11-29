@@ -36,6 +36,9 @@ class Provider(ABC):
     NAME: ClassVar[str]
     AUTH_FIELDS: ClassVar[tuple[AuthField, ...]] = ()
     POLL_INTERVAL: ClassVar[timedelta] = timedelta(hours=6)
+    # True: the provider keeps a login in cookies and needs a client session
+    # (cookie jar) of its own instead of the one Home Assistant shares.
+    OWN_SESSION: ClassVar[bool] = False
 
     def __init__(self, session: aiohttp.ClientSession, credentials: dict[str, str]) -> None:
         self._session = session

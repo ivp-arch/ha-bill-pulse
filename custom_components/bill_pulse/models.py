@@ -65,6 +65,8 @@ class Consumption:
     tou: dict[str, float] | None = None
     # True when the provider gives its own estimate instead of a meter reading.
     estimated: bool = False
+    # Share of each time band over the total, in percent with one decimal.
+    tou_share: dict[str, float] | None = None
 
 
 @dataclass(frozen=True)

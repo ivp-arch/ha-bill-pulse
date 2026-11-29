@@ -35,7 +35,10 @@ State: `ok` | `partial` | `unavailable` | `auth_required` | `closed`.
 given by the provider), `period` (ISO string \| null, see below),
 `granularity` (`"hour"` \| `"day"` \| `"month"`), `tou` (`{"F1": n, "F2": n,
 "F3": n}` \| null; electricity only), `estimated` (bool: `true` when the
-value is the provider's estimate, not a meter reading).
+value is the provider's estimate, not a meter reading), `tou_share`
+(`{"F1": %, "F2": %, "F3": %}` \| null; percent of the sum of the three bands
+(may differ slightly from `value`) with one decimal, computed by the integration
+from `tou`; electricity only).
 
 `period` follows `granularity`: `"YYYY-MM-DDTHH:MM"` for `"hour"`, `"YYYY-MM-DD"` for `"day"`, `"YYYY-MM"` for `"month"`. It is
 `null` when the provider gives no period or its label cannot be parsed; `value`

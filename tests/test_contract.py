@@ -75,3 +75,18 @@ def test_provider_name_and_supply_index(snapshot_ok):
     assert a["supply_index"] == 1
     second = replace(snapshot_ok, supply=replace(snapshot_ok.supply, index=2))
     assert summary_attributes(second)["supply_index"] == 2
+
+
+def test_tou_share_is_null_by_default(snapshot_ok):
+    consumption = summary_attributes(snapshot_ok)["consumption"]
+    assert "tou_share" in consumption
+    assert consumption["tou"] is None and consumption["tou_share"] is None
+
+
+def test_tou_share_is_exposed_next_to_tou(snapshot_ok):
+    tou = {"F1": 104.0, "F2": 80.5, "F3": 62.5}
+    share = {"F1": 42.1, "F2": 32.6, "F3": 25.3}
+    data = replace(snapshot_ok.consumption.data, tou=tou, tou_share=share)
+    snap = replace(snapshot_ok, consumption=replace(snapshot_ok.consumption, data=data))
+    consumption = summary_attributes(snap)["consumption"]
+    assert consumption["tou"] == tou and consumption["tou_share"] == share

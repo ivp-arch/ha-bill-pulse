@@ -1,0 +1,38 @@
+{
+  "fornitura": [
+    {
+      "tipo": "POWER",
+      "pod": "IT001E00000000",
+      "pdr": null,
+      "prodotto": "PerNoi luce",
+      "tipologiaOfferta": "FISSA",
+      "dataInizioValiditaCE": "01/10/2026",
+      "dataFineValiditaCE": "01/10/2028",
+      "status": "ATTIVO",
+      "flagMidori": true,
+      "consumoPrevisto": 2700,
+      "assetId": "0000000002",
+      "tipoUtente": "RETAIL",
+      "indirizzoFornitura": "Via Finta 1, 00100 Roma RM",
+      "matricola": "000000000009",
+      "numeroContratto": "0000000005"
+    },
+    {
+      "tipo": "GAS",
+      "pod": null,
+      "pdr": "00880000000000",
+      "prodotto": "PerNoi gas",
+      "tipologiaOfferta": "VARIABILE",
+      "dataInizioValiditaCE": "01/03/2025",
+      "dataFineValiditaCE": "01/03/2026",
+      "status": "CESSATO",
+      "flagMidori": false,
+      "consumoPrevisto": 800,
+      "assetId": "0000000006",
+      "tipoUtente": "RETAIL",
+      "indirizzoFornitura": "Via Finta 1, 00100 Roma RM",
+      "matricola": "000000000010",
+      "numeroContratto": "0000000007"
+    }
+  ]
+}

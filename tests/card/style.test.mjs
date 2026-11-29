@@ -60,6 +60,24 @@ for (const theme of ["light", "dark", "mockup-light", "mockup-dark"]) {
   });
 }
 
+for (const theme of ["light", "dark", "mockup-light", "mockup-dark"]) {
+  test(`contrast gate (${theme}): time bands text >= 4.5:1, bar fills >= 3:1`, async () => {
+    await withCard({}, loadFixture("bands"), { theme }, async ({ page, card }) => {
+      await openRow(card, "kWh");
+      const report = await contrastReport(page, { fills: [".band-fill"] });
+      const texts = report.map((r) => r.text);
+      for (const expected of ["FASCE · OTTOBRE 2026", "F1", "F2", "F3", "104,12 kWh", "42%", "27%"]) {
+        assert.ok(texts.includes(expected), `${theme}: ${expected} missing from report`);
+      }
+      assert.equal(report.filter((r) => r.text === ".band-fill").length, 3, `${theme}: bar fills missing from report`);
+      for (const r of report) {
+        const min = r.kind === "text" ? 4.5 : 3;
+        assert.ok(r.ratio >= min, `${theme}: "${r.text}" (${r.kind}) ratio ${r.ratio} < ${min}`);
+      }
+    });
+  });
+}
+
 for (const [theme, electric, gas] of [
   ["light", "rgb(79, 70, 229)", "rgb(18, 101, 138)"],
   ["dark", "rgb(165, 180, 252)", "rgb(114, 197, 234)"],

@@ -1,0 +1,62 @@
+{
+  "_source": {
+    "contract_version": 1,
+    "date": "2026-11-29",
+    "generated_by": "tests/card/fixtures/generate.py"
+  },
+  "sensor.plenitude_luce_riepilogo": {
+    "attributes": {
+      "blocks": {
+        "bill": {
+          "status": "ok",
+          "updated_at": "2026-11-13T07:10:00+00:00"
+        },
+        "consumption": {
+          "status": "ok",
+          "updated_at": "2026-11-13T07:10:00+00:00"
+        },
+        "contract": {
+          "status": "ok",
+          "updated_at": "2026-11-13T07:10:00+00:00"
+        }
+      },
+      "consumption": {
+        "estimated": false,
+        "granularity": "month",
+        "period": "2026-10",
+        "tou": {
+          "F1": 104.123,
+          "F2": 77.5,
+          "F3": 67.0
+        },
+        "tou_share": {
+          "F1": 41.9,
+          "F2": 31.2,
+          "F3": 26.9
+        },
+        "unit": "kWh",
+        "value": 248.623
+      },
+      "contract": {
+        "annual_cap": null,
+        "end_date": "2027-09-30",
+        "fixed_fee_monthly": null,
+        "monthly_installment": null,
+        "offer_name": "Fixa Time",
+        "price_spread": null,
+        "price_type": "fixed",
+        "unit": "kWh",
+        "unit_price": null
+      },
+      "contract_version": 1,
+      "last_bill": null,
+      "provider": "plenitude",
+      "provider_name": "Eni Plenitude",
+      "supply_index": 1,
+      "supply_label": "Plenitude Electricity",
+      "supply_status": "active",
+      "utility": "electricity"
+    },
+    "state": "ok"
+  }
+}

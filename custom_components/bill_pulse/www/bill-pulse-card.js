@@ -5,7 +5,7 @@ const LitElement = Object.getPrototypeOf(customElements.get("ha-panel-lovelace")
 const html = LitElement.prototype.html;
 const css = LitElement.prototype.css;
 
-const CARD_VERSION = "0.3.0";
+const CARD_VERSION = "0.4.0";
 
 const MONTHS_SHORT = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
 const MONTHS_LONG = [
@@ -39,6 +39,10 @@ const TEXT = {
 const MONEY = new Intl.NumberFormat("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const PRICE = new Intl.NumberFormat("it-IT", { minimumFractionDigits: 0, maximumFractionDigits: 4 });
 const AMOUNT = new Intl.NumberFormat("it-IT", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+
+// tou_share has one decimal; shown as a whole percentage ("42%"), as in the mockup.
+const SHARE = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0 });
+const BANDS = ["F1", "F2", "F3"];
 
 const CAP = new Intl.NumberFormat("it-IT", { minimumFractionDigits: 0, maximumFractionDigits: 2, useGrouping: "always" });
 
@@ -408,6 +412,48 @@ class BillPulseCard extends LitElement {
     .section-title {
       margin: 0 0 6px;
     }
+    /* Time bands, "righe" variant of the mockup: label, thin bar, kWh, share. */
+    .band-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto auto;
+      column-gap: 10px;
+      row-gap: 10px;
+      font-size: 13px;
+    }
+    .band {
+      display: grid;
+      grid-column: 1 / -1;
+      grid-template-columns: auto minmax(0, 1fr) auto auto;
+      grid-template-columns: subgrid;
+      align-items: center;
+    }
+    .band-label {
+      font-weight: 500;
+    }
+    .band-bar {
+      display: block;
+      height: 8px;
+      border-radius: 4px;
+      background: var(--bp-divider);
+      overflow: hidden;
+    }
+    .band-fill {
+      display: block;
+      height: 100%;
+      border-radius: 4px;
+      background: var(--bp-electric-fg);
+    }
+    .band-kwh,
+    .band-share {
+      text-align: end;
+      white-space: nowrap;
+    }
+    .band-share {
+      color: var(--bp-muted);
+    }
     button.more {
       align-self: flex-start;
       min-height: 44px;
@@ -746,6 +792,23 @@ class BillPulseCard extends LitElement {
     return facts;
   }
 
+  /** Time-band rows [band, kWh text, share text, bar width %], or null unless tou and tou_share give all three bands. */
+  _bands(c) {
+    const tou = c?.tou;
+    const share = c?.tou_share;
+    if (!tou || !share || typeof tou !== "object" || typeof share !== "object") return null;
+    if (!BANDS.every((k) => isNum(tou[k]) && isNum(share[k]))) return null;
+    const unit = c.unit ?? "";
+    // The bar shows the given share; clamped only to keep the CSS width valid.
+    return BANDS.map((k) => [k, `${AMOUNT.format(tou[k])} ${unit}`.trim(), `${SHARE.format(share[k])}%`, Math.min(100, Math.max(0, share[k]))]);
+  }
+
+  /** "FASCE · OTTOBRE 2026" for a "YYYY-MM" period, else "FASCE". */
+  _bandsTitle(c) {
+    const p = parseIso(c.period);
+    return p && p.day === null ? `FASCE · ${MONTHS_LONG[p.month - 1].toUpperCase()} ${p.year}` : "FASCE";
+  }
+
   /** { text, warn } for the "last update" line of one data block. */
   _blockUpdate(block) {
     const tz = this.hass?.config?.time_zone;
@@ -768,6 +831,7 @@ class BillPulseCard extends LitElement {
   _renderPanel(row, n) {
     const a = row.attrs;
     const facts = this._facts(a);
+    const bands = this._bands(a.consumption);
     const blocks = a.blocks;
     return html`<div class="panel" id="bp-panel-${n}">
       <div class="kpis">
@@ -775,6 +839,21 @@ class BillPulseCard extends LitElement {
           ([label, value]) => html`<div class="kpi"><span class="kpi-label">${label}</span><span class="kpi-value">${value}</span></div>`,
         )}
       </div>
+      ${bands
+        ? html`<div class="bands">
+            <h3 class="section-title">${this._bandsTitle(a.consumption)}</h3>
+            <ul class="band-list">
+              ${bands.map(
+                ([k, kwh, share, width]) => html`<li class="band">
+                  <span class="band-label">${k}</span>
+                  <span class="band-bar" aria-hidden="true"><span class="band-fill" style="width: ${width}%"></span></span>
+                  <span class="band-kwh">${kwh}</span>
+                  <span class="band-share">${share}</span>
+                </li>`,
+              )}
+            </ul>
+          </div>`
+        : ""}
       ${facts.length
         ? html`<ul class="facts">
             ${facts.map(([l, v]) => html`<li class="fact"><span class="fact-label">${l}</span><span class="fact-value">${v}</span></li>`)}

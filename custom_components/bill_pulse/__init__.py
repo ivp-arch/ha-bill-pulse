@@ -5,7 +5,7 @@ from __future__ import annotations
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.aiohttp_client import async_create_clientsession, async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 
 from .const import CONF_PROVIDER, DOMAIN, PLATFORMS
@@ -34,7 +34,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: BillPulseConfigEntry) ->
     await async_setup_card_resource(hass)
     provider_cls = PROVIDERS[entry.data[CONF_PROVIDER]]
     credentials = {k: v for k, v in entry.data.items() if k != CONF_PROVIDER}
-    provider = provider_cls(async_get_clientsession(hass), credentials)
+    # A session of its own is detached by Home Assistant when the entry unloads.
+    session = async_create_clientsession(hass) if provider_cls.OWN_SESSION else async_get_clientsession(hass)
+    provider = provider_cls(session, credentials)
 
     # What this load knows about the entry. Data pushed by the provider is
     # recorded so the update listener can tell it from an outside change (reauth).

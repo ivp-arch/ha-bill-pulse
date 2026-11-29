@@ -7,7 +7,7 @@ from typing import Any
 import voluptuous as vol
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.core import callback
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.aiohttp_client import async_create_clientsession, async_get_clientsession
 from homeassistant.helpers.selector import (
     SelectOptionDict,
     SelectSelector,
@@ -40,13 +40,18 @@ class BillPulseConfigFlow(ConfigFlow, domain=DOMAIN):
         self, provider_cls: type[Provider], credentials: dict[str, Any]
     ) -> tuple[str | None, dict[str, str], dict[str, str]]:
         """Return (account id, errors, credentials the provider wants stored)."""
-        provider = provider_cls(async_get_clientsession(self.hass), credentials)
+        own = provider_cls.OWN_SESSION
+        session = async_create_clientsession(self.hass, auto_cleanup=False) if own else async_get_clientsession(self.hass)
+        provider = provider_cls(session, credentials)
         try:
             account_id = await provider.async_validate()
         except ProviderAuthError:
             return None, {"base": "invalid_auth"}, {}
         except ProviderError:
             return None, {"base": "cannot_connect"}, {}
+        finally:
+            if own:
+                session.detach()
         return account_id, {}, provider.stored_credentials()
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:

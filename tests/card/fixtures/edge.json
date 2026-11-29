@@ -25,6 +25,7 @@
         "granularity": "day",
         "period": "2026-11-12",
         "tou": null,
+        "tou_share": null,
         "unit": "kWh",
         "value": 4.8
       },
@@ -110,6 +111,7 @@
         "granularity": "day",
         "period": "2026-11-10",
         "tou": null,
+        "tou_share": null,
         "unit": "kWh",
         "value": 5.0
       },

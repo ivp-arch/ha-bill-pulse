@@ -1,7 +1,7 @@
 """Generate the card test fixtures from the attribute contract.
 
 Run from the repo root: python tests/card/fixtures/generate.py
-Writes home.json, edge.json and variable.json next to this file (deterministic output).
+Writes home.json, edge.json, variable.json and bands.json next to this file (deterministic output).
 """
 
 from __future__ import annotations
@@ -48,7 +48,7 @@ NO_BILL = ok(None)
 
 
 def supply(utility, index=1, status=SupplyStatus.ACTIVE, provider="nen"):
-    name = "Octopus" if provider == "octopus" else "NeN"
+    name = {"octopus": "Octopus", "plenitude": "Plenitude"}.get(provider, "NeN")
     label = f"{name} {'Electricity' if utility is Utility.ELECTRICITY else 'Gas'}"
     if index > 1:
         label += f" {index}"
@@ -162,6 +162,28 @@ variable = {
 }
 
 
+# Monthly electricity with time bands, as the Plenitude adapter reports it.
+bands = {
+    "sensor.plenitude_luce_riepilogo": entity(
+        SupplySnapshot(
+            supply(ELEC, provider="plenitude"),
+            ok(
+                Consumption(
+                    248.623,
+                    "kWh",
+                    "2026-10",
+                    Granularity.MONTH,
+                    tou={"F1": 104.123, "F2": 77.5, "F3": 67.0},
+                    tou_share={"F1": 41.9, "F2": 31.2, "F3": 26.9},
+                )
+            ),
+            ok(Contract("Fixa Time", None, None, None, None, date(2027, 9, 30), "kWh", price_type="fixed")),
+            ok(None),
+        )
+    ),
+}
+
+
 def write(name, entities):
     data = {
         "_source": {
@@ -178,3 +200,4 @@ if __name__ == "__main__":
     write("home", home)
     write("edge", edge)
     write("variable", variable)
+    write("bands", bands)

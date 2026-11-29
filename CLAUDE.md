@@ -65,14 +65,17 @@ The suite runs against `pytest-homeassistant-custom-component` (pins a Home
 Assistant release). No network: NeN is mocked with `aioclient_mock` and a fake
 Cognito (`tests/nen_helpers.py`, anonymous fixtures in `tests/fixtures/nen/`);
 Octopus is mocked the same way (`tests/octopus_helpers.py`, anonymous fixtures
-in `tests/fixtures/octopus/`).
+in `tests/fixtures/octopus/`), and so is Plenitude (`tests/plenitude_helpers.py`,
+anonymous fixtures in `tests/fixtures/plenitude/`).
 
 ## Layout
 
 | Path | Role |
 |---|---|
 | `custom_components/bill_pulse/providers/base.py` | `Provider` interface and errors |
-| `custom_components/bill_pulse/providers/<name>.py` | One adapter per provider (`nen.py` and `octopus.py`) |
+| `custom_components/bill_pulse/providers/<name>.py` | One adapter per provider (`nen.py`, `octopus.py` and `plenitude.py`) |
+| `custom_components/bill_pulse/providers/plenitude_api.py` | Plenitude portal client (Gigya sign-in chain, headers, service calls) |
+| `custom_components/bill_pulse/providers/arera_bands.py` | ARERA F1/F2/F3 calendar (holidays, clock changes), standard library only |
 | `custom_components/bill_pulse/providers/__init__.py` | `PROVIDERS` registry |
 | `custom_components/bill_pulse/models.py` | Provider-independent dataclasses, standard library only |
 | `custom_components/bill_pulse/contract.py` | Pure functions building the attribute contract |
@@ -131,7 +134,11 @@ in `tests/fixtures/octopus/`).
 4. If the provider rotates tokens, override `stored_credentials()` (return only
    what must persist, no unneeded passwords) and call `on_credentials_update`
    with the new dict when they change.
-5. Add any new credential field labels to `strings.json` and both translations.
+5. If the provider needs portal cookies, set `OWN_SESSION = True` so it gets its
+   own aiohttp session instead of the shared one (Plenitude does).
+6. Build supply keys as `{utility}-{provider id}` (`{utility}-{assetId}` for
+   Plenitude) so two supplies of the same utility never collide.
+7. Add any new credential field labels to `strings.json` and both translations.
 
 ## Conventions
 
