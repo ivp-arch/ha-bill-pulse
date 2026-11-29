@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 (unreleased)
+## 0.2.0 (2026-11-29)
 
 - Bundled dashboard card (`custom:bill-pulse-card`), served by the integration
   and registered as a dashboard resource (no separate card to install). One row
