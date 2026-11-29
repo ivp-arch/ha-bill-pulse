@@ -1,0 +1,59 @@
+{
+  "_source": {
+    "contract_version": 1,
+    "date": "2026-11-29",
+    "generated_by": "tests/card/fixtures/generate.py"
+  },
+  "sensor.octopus_gas_riepilogo": {
+    "attributes": {
+      "blocks": {
+        "bill": {
+          "status": "ok",
+          "updated_at": "2026-11-13T07:10:00+00:00"
+        },
+        "consumption": {
+          "status": "ok",
+          "updated_at": "2026-11-13T07:10:00+00:00"
+        },
+        "contract": {
+          "status": "ok",
+          "updated_at": "2026-11-13T07:10:00+00:00"
+        }
+      },
+      "consumption": {
+        "estimated": false,
+        "granularity": "month",
+        "period": "2026-10",
+        "tou": null,
+        "unit": "m\u00b3",
+        "value": 10.0
+      },
+      "contract": {
+        "annual_cap": null,
+        "end_date": null,
+        "fixed_fee_monthly": 7.0,
+        "monthly_installment": null,
+        "offer_name": "Octopus Flex Gas",
+        "price_spread": 0.06,
+        "price_type": "variable",
+        "unit": "Smc",
+        "unit_price": null
+      },
+      "contract_version": 1,
+      "last_bill": {
+        "amount": 41.88,
+        "currency": "EUR",
+        "due_date": "2026-11-25",
+        "issue_date": "2026-11-05",
+        "status": "paid"
+      },
+      "provider": "octopus",
+      "provider_name": "Octopus Energy",
+      "supply_index": 1,
+      "supply_label": "Octopus Gas",
+      "supply_status": "active",
+      "utility": "gas"
+    },
+    "state": "ok"
+  }
+}

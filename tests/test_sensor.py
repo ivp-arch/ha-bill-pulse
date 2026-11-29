@@ -144,3 +144,57 @@ async def test_device_names_in_italian(hass, aioclient_mock, monkeypatch):
     entry = await setup_nen(hass, aioclient_mock, monkeypatch)
     names = sorted(d.name for d in dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id))
     assert names == ["NeN Gas", "NeN Luce"]
+
+
+async def test_nen_contract_has_no_price_type_or_spread(hass, nen_closed_entry):
+    for st in summary_states(hass, nen_closed_entry):
+        contract = st.attributes["contract"]
+        assert contract["price_type"] is None and contract["price_spread"] is None
+
+
+OCTOPUS_DATA = {"provider": "octopus", "email": "test@example.com", "refresh_token": "rt-stored"}
+
+
+@pytest.fixture
+async def octopus_entry(hass, aioclient_mock, freezer):
+    from .octopus_helpers import install
+
+    freezer.move_to("2026-11-29 12:00:00+00:00")
+    install(aioclient_mock)
+    entry = MockConfigEntry(domain=DOMAIN, unique_id="octopus_a-00000000", data=OCTOPUS_DATA)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+async def test_octopus_entry_exposes_no_ids(hass, octopus_entry):
+    from .octopus_helpers import OCTOPUS_FIXTURE_SECRETS
+
+    states = hass.states.async_all("sensor")
+    assert states
+    secrets = [*OCTOPUS_FIXTURE_SECRETS, "700001", "800001", "jwt-", "rt-stored"]
+    for st in states:
+        dumped = json.dumps({"state": st.state, "attrs": dict(st.attributes)}, default=str)
+        for secret in secrets:
+            assert secret not in dumped, (st.entity_id, secret)
+
+
+async def test_octopus_summaries(hass, octopus_entry):
+    by_label = {s.attributes["supply_label"]: s for s in summary_states(hass, octopus_entry)}
+    assert by_label["Octopus Gas"].state == "ok"
+    assert by_label["Octopus Electricity"].state == "closed"
+    gas_contract = by_label["Octopus Gas"].attributes["contract"]
+    assert (gas_contract["price_type"], gas_contract["price_spread"], gas_contract["unit"]) == ("fixed", None, "Smc")
+    assert dict(octopus_entry.data)["refresh_token"] == "rt-refreshed-1"
+
+
+async def test_unit_price_uses_the_contract_unit(hass, octopus_entry):
+    # Octopus gas is priced per Smc while meter readings are in m³.
+    gas_price = [
+        hass.states.get(entity_id(hass, u))
+        for u in unique_ids(hass, octopus_entry)
+        if u.endswith("_unit_price") and "gas-" in u
+    ]
+    assert len(gas_price) == 1
+    assert gas_price[0].attributes["unit_of_measurement"] == "€/Smc"

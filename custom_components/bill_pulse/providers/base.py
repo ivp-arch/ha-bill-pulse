@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from collections.abc import Callable
 from datetime import timedelta
 from typing import ClassVar
 
@@ -39,6 +40,13 @@ class Provider(ABC):
     def __init__(self, session: aiohttp.ClientSession, credentials: dict[str, str]) -> None:
         self._session = session
         self._credentials = credentials
+        # Called with the new stored_credentials() when they change at runtime
+        # (e.g. a rotated refresh token); set by the integration.
+        self.on_credentials_update: Callable[[dict[str, str]], None] | None = None
+
+    def stored_credentials(self) -> dict[str, str]:
+        """Return the credentials to keep in the config entry (a provider may store less)."""
+        return dict(self._credentials)
 
     @abstractmethod
     async def async_validate(self) -> str:

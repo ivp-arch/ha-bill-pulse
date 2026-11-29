@@ -19,3 +19,22 @@ async def test_diagnostics_redacted(hass, aioclient_mock, monkeypatch):
     assert diag["entry"]["data"]["provider"] == "nen"
     statuses = {s["label"]: s["blocks"]["consumption"]["status"] for s in diag["supplies"]}
     assert statuses == {"NeN Electricity": "ok", "NeN Gas": "ok"}
+
+
+async def test_diagnostics_redact_refresh_token(hass, registered_token):
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    from custom_components.bill_pulse.const import DOMAIN
+
+    from .conftest import TOKEN_DATA
+
+    entry = MockConfigEntry(domain=DOMAIN, unique_id="faketoken_account-1", data=TOKEN_DATA)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    diag = await async_get_config_entry_diagnostics(hass, entry)
+    dumped = json.dumps(diag, default=str)
+    assert "rt-old" not in dumped
+    assert "u@example.com" not in dumped
+    assert diag["entry"]["data"]["email"] == "**REDACTED**"
+    assert diag["entry"]["data"]["refresh_token"] == "**REDACTED**"

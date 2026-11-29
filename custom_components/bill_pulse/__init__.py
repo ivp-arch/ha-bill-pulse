@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
@@ -35,16 +35,31 @@ async def async_setup_entry(hass: HomeAssistant, entry: BillPulseConfigEntry) ->
     provider_cls = PROVIDERS[entry.data[CONF_PROVIDER]]
     credentials = {k: v for k, v in entry.data.items() if k != CONF_PROVIDER}
     provider = provider_cls(async_get_clientsession(hass), credentials)
+
+    # What this load knows about the entry. Data pushed by the provider is
+    # recorded so the update listener can tell it from an outside change (reauth).
+    options_at_setup = dict(entry.options)
+    known_data = dict(entry.data)
+
+    @callback
+    def _store_credentials(new_credentials: dict[str, str]) -> None:
+        nonlocal known_data
+        known_data = {CONF_PROVIDER: entry.data[CONF_PROVIDER], **new_credentials}
+        hass.config_entries.async_update_entry(entry, data=known_data)
+
+    provider.on_credentials_update = _store_credentials
+
+    async def _async_entry_updated(hass: HomeAssistant, updated: BillPulseConfigEntry) -> None:
+        # Reload on an options change or a data change we did not make ourselves.
+        if dict(updated.options) != options_at_setup or dict(updated.data) != known_data:
+            await hass.config_entries.async_reload(updated.entry_id)
+
     coordinator = BillPulseCoordinator(hass, entry, provider)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    entry.async_on_unload(entry.add_update_listener(_async_reload))
+    entry.async_on_unload(entry.add_update_listener(_async_entry_updated))
     return True
-
-
-async def _async_reload(hass: HomeAssistant, entry: BillPulseConfigEntry) -> None:
-    await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: BillPulseConfigEntry) -> bool:

@@ -1,0 +1,23 @@
+{
+  "data": {
+    "account": {
+      "bills": {
+        "edges": [
+          {
+            "node": {
+              "__typename": "PeriodBasedDocumentType",
+              "issuedDate": "2026-10-08",
+              "fromDate": "2026-09-01",
+              "toDate": "2026-09-30",
+              "documentDebtPosition": {
+                "dueDate": "2026-10-28",
+                "expectedAmount": 6501,
+                "remainingAmount": 0
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

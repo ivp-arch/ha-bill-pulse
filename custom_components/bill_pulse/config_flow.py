@@ -36,14 +36,18 @@ class BillPulseConfigFlow(ConfigFlow, domain=DOMAIN):
     def __init__(self) -> None:
         self._provider_key: str | None = None
 
-    async def _validate(self, provider_cls: type[Provider], credentials: dict[str, Any]) -> tuple[str | None, dict[str, str]]:
+    async def _validate(
+        self, provider_cls: type[Provider], credentials: dict[str, Any]
+    ) -> tuple[str | None, dict[str, str], dict[str, str]]:
+        """Return (account id, errors, credentials the provider wants stored)."""
         provider = provider_cls(async_get_clientsession(self.hass), credentials)
         try:
-            return await provider.async_validate(), {}
+            account_id = await provider.async_validate()
         except ProviderAuthError:
-            return None, {"base": "invalid_auth"}
+            return None, {"base": "invalid_auth"}, {}
         except ProviderError:
-            return None, {"base": "cannot_connect"}
+            return None, {"base": "cannot_connect"}, {}
+        return account_id, {}, provider.stored_credentials()
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
@@ -61,12 +65,12 @@ class BillPulseConfigFlow(ConfigFlow, domain=DOMAIN):
         provider_cls = PROVIDERS[self._provider_key]
         errors: dict[str, str] = {}
         if user_input is not None:
-            account_id, errors = await self._validate(provider_cls, user_input)
+            account_id, errors, stored = await self._validate(provider_cls, user_input)
             if account_id is not None:
                 await self.async_set_unique_id(f"{provider_cls.KEY}_{account_id}")
                 self._abort_if_unique_id_configured()
                 return self.async_create_entry(
-                    title=provider_cls.NAME, data={CONF_PROVIDER: provider_cls.KEY, **user_input}
+                    title=provider_cls.NAME, data={CONF_PROVIDER: provider_cls.KEY, **stored}
                 )
         schema = vol.Schema({vol.Required(f.key): _field_selector(f) for f in provider_cls.AUTH_FIELDS})
         return self.async_show_form(
@@ -85,12 +89,26 @@ class BillPulseConfigFlow(ConfigFlow, domain=DOMAIN):
         secret_fields = [f for f in provider_cls.AUTH_FIELDS if f.secret]
         errors: dict[str, str] = {}
         if user_input is not None:
-            credentials = {k: v for k, v in entry.data.items() if k != CONF_PROVIDER} | user_input
-            account_id, errors = await self._validate(provider_cls, credentials)
+            # Only non-secret fields come from the entry: stored secrets (e.g. a
+            # rejected refresh token) must not be sent back to the provider.
+            credentials = {
+                f.key: entry.data[f.key]
+                for f in provider_cls.AUTH_FIELDS
+                if not f.secret and f.key in entry.data
+            } | user_input
+            account_id, errors, stored = await self._validate(provider_cls, credentials)
             if account_id is not None:
                 await self.async_set_unique_id(f"{provider_cls.KEY}_{account_id}")
                 self._abort_if_unique_id_mismatch()
-                return self.async_update_reload_and_abort(entry, data_updates=user_input)
+                # Replace (not merge): keys the provider no longer stores must disappear.
+                data = {CONF_PROVIDER: provider_cls.KEY, **stored}
+                changed = data != dict(entry.data)
+                result = self.async_update_and_abort(entry, data=data)
+                # A loaded entry reloads through its update listener; otherwise
+                # (setup failed, no listener) or if nothing changed, reload here.
+                if not changed or not entry.update_listeners:
+                    self.hass.config_entries.async_schedule_reload(entry.entry_id)
+                return result
         return self.async_show_form(
             step_id="reauth_confirm",
             data_schema=vol.Schema({vol.Required(f.key): _field_selector(f) for f in secret_fields}),

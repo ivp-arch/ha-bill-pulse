@@ -45,7 +45,10 @@ is kept in that case.
 (EUR), `monthly_installment` (EUR, fixed-installment offers only),
 `annual_cap` (in `unit`; null when the offer has no cap, even if the provider
 sends 0), `end_date` (ISO date), `unit` (the unit `unit_price` and
-`annual_cap` refer to, e.g. `"kWh"`, `"Smc"`, `"m³"`). Each may be null.
+`annual_cap` refer to, e.g. `"kWh"`, `"Smc"`, `"m³"`), `price_type`
+(`"fixed"` \| `"variable"` \| null when the provider does not say),
+`price_spread` (EUR per `unit` added to the index for variable offers; null
+otherwise; for variable offers `unit_price` is null). Each may be null.
 
 `last_bill`: `amount` (EUR \| null), `currency` (`"EUR"`), `issue_date`,
 `due_date` (ISO date \| null), `status` (`"paid"` \| `"unpaid"` \| `"overdue"`

@@ -9,9 +9,10 @@
       },
       "credentials": {
         "title": "Accesso a {provider}",
-        "description": "Usa le stesse credenziali dell'area clienti di {provider}. Restano salvate in Home Assistant (anche nei backup).",
+        "description": "Usa le stesse credenziali dell'area clienti di {provider}. Home Assistant conserva quanto serve per riaccedere (anche nei backup).",
         "data": {
           "username": "Email",
+          "email": "Email",
           "password": "Password"
         }
       },

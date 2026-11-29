@@ -9,9 +9,10 @@
       },
       "credentials": {
         "title": "Sign in to {provider}",
-        "description": "Use your {provider} customer area credentials. They are stored in Home Assistant (backups included).",
+        "description": "Use the same credentials as the {provider} customer area. Home Assistant keeps what it needs to sign in again (backups included).",
         "data": {
           "username": "Email",
+          "email": "Email",
           "password": "Password"
         }
       },

@@ -1,0 +1,17 @@
+{
+  "data": {
+    "account": {
+      "properties": [
+        {
+          "id": "900001",
+          "electricitySupplyPoints": [
+            {"id": "700001", "pod": "IT001E00000000", "status": "ON_SUPPLY"}
+          ],
+          "gasSupplyPoints": [
+            {"id": "700001", "pdr": "00880000000000", "status": "ON_SUPPLY"}
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -34,6 +34,8 @@
         "fixed_fee_monthly": null,
         "monthly_installment": 98.55,
         "offer_name": "Tre",
+        "price_spread": null,
+        "price_type": null,
         "unit": "kWh",
         "unit_price": 0.4265
       },
@@ -117,6 +119,8 @@
         "fixed_fee_monthly": null,
         "monthly_installment": null,
         "offer_name": null,
+        "price_spread": null,
+        "price_type": null,
         "unit": "kWh",
         "unit_price": 0.25
       },

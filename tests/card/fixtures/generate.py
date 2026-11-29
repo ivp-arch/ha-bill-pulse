@@ -1,7 +1,7 @@
 """Generate the card test fixtures from the attribute contract.
 
 Run from the repo root: python tests/card/fixtures/generate.py
-Writes home.json and edge.json next to this file (deterministic output).
+Writes home.json, edge.json and variable.json next to this file (deterministic output).
 """
 
 from __future__ import annotations
@@ -47,12 +47,13 @@ UNSUPPORTED = Block(BlockStatus.UNSUPPORTED, None, None)
 NO_BILL = ok(None)
 
 
-def supply(utility, index=1, status=SupplyStatus.ACTIVE):
-    label = f"NeN {'Electricity' if utility is Utility.ELECTRICITY else 'Gas'}"
+def supply(utility, index=1, status=SupplyStatus.ACTIVE, provider="nen"):
+    name = "Octopus" if provider == "octopus" else "NeN"
+    label = f"{name} {'Electricity' if utility is Utility.ELECTRICITY else 'Gas'}"
     if index > 1:
         label += f" {index}"
     return Supply(
-        key=f"{utility}-{index}", utility=utility, status=status, provider="nen", label=label, index=index
+        key=f"{utility}-{index}", utility=utility, status=status, provider=provider, label=label, index=index
     )
 
 
@@ -137,6 +138,30 @@ edge = {
 }
 
 
+variable = {
+    "sensor.octopus_gas_riepilogo": entity(
+        SupplySnapshot(
+            supply(GAS, provider="octopus"),
+            ok(Consumption(10.0, "m³", "2026-10", Granularity.MONTH)),
+            ok(
+                Contract(
+                    "Octopus Flex Gas",
+                    None,
+                    7.0,
+                    None,
+                    None,
+                    None,
+                    "Smc",
+                    price_type="variable",
+                    price_spread=0.06,
+                )
+            ),
+            ok(Bill(41.88, "EUR", date(2026, 11, 5), date(2026, 11, 25), BillStatus.PAID)),
+        )
+    ),
+}
+
+
 def write(name, entities):
     data = {
         "_source": {
@@ -152,3 +177,4 @@ def write(name, entities):
 if __name__ == "__main__":
     write("home", home)
     write("edge", edge)
+    write("variable", variable)

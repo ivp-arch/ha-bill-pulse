@@ -5,7 +5,7 @@ const LitElement = Object.getPrototypeOf(customElements.get("ha-panel-lovelace")
 const html = LitElement.prototype.html;
 const css = LitElement.prototype.css;
 
-const CARD_VERSION = "0.2.0";
+const CARD_VERSION = "0.3.0";
 
 const MONTHS_SHORT = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
 const MONTHS_LONG = [
@@ -615,6 +615,7 @@ class BillPulseCard extends LitElement {
     const k = a.contract;
     if (k && isNum(k.monthly_installment)) return { value: `${MONEY.format(k.monthly_installment)} €`, meta: "RATA MENSILE" };
     if (k && isNum(k.unit_price)) return { value: priceText(k.unit_price, priceUnit(a)), meta: "PREZZO" };
+    if (k && k.price_type === "variable") return { value: "Variabile", meta: "PREZZO" };
     return { value: DASH, meta: null };
   }
 
@@ -731,7 +732,12 @@ class BillPulseCard extends LitElement {
     const unit = priceUnit(a);
     const facts = [];
     if (k.offer_name) facts.push(["Offerta", String(k.offer_name)]);
-    if (isNum(k.unit_price)) facts.push([a.utility === "gas" ? "Prezzo gas" : "Prezzo energia", priceText(k.unit_price, unit)]);
+    const priceLabel = a.utility === "gas" ? "Prezzo gas" : "Prezzo energia";
+    if (isNum(k.unit_price)) facts.push([priceLabel, priceText(k.unit_price, unit)]);
+    else if (k.price_type === "variable") {
+      facts.push([priceLabel, "Variabile"]);
+      if (isNum(k.price_spread)) facts.push(["Spread", priceText(k.price_spread, unit)]);
+    }
     if (isNum(k.fixed_fee_monthly)) facts.push(["Quota fissa", `${MONEY.format(k.fixed_fee_monthly)} €/mese`]);
     if (isNum(k.monthly_installment)) facts.push(["Rata mensile", `${MONEY.format(k.monthly_installment)} €`]);
     if (isNum(k.annual_cap)) facts.push(["Tetto annuo", `${CAP.format(k.annual_cap)} ${unit ?? ""}`.trim()]);

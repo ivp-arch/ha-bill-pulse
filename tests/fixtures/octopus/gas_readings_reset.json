@@ -1,0 +1,24 @@
+{
+  "data": {
+    "gasMeterReadings": {
+      "edges": [
+        {
+          "node": {
+            "readingDate": "2026-10-31",
+            "readingType": "ACTUAL",
+            "readingSource": "DISTRIBUTOR_FLOW_FILE",
+            "consumptionValue": "3.000000000000000"
+          }
+        },
+        {
+          "node": {
+            "readingDate": "2026-09-30",
+            "readingType": "ACTUAL",
+            "readingSource": "DISTRIBUTOR_FLOW_FILE",
+            "consumptionValue": "765.000000000000000"
+          }
+        }
+      ]
+    }
+  }
+}

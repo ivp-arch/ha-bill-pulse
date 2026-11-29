@@ -8,7 +8,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.bill_pulse.const import DOMAIN
 
-from .conftest import FAKE_DATA
+from .conftest import FAKE_DATA, TOKEN_DATA
 
 COMPONENT = Path("custom_components/bill_pulse")
 
@@ -51,3 +51,31 @@ def test_translations_aligned():
     en = json.loads((COMPONENT / "translations/en.json").read_text())
     assert strings == it
     assert _keys(en) == _keys(it)
+
+
+async def test_credentials_update_writes_entry_data_without_reload(hass, registered_token):
+    entry = MockConfigEntry(domain=DOMAIN, unique_id="faketoken_account-1", data=TOKEN_DATA)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data
+    provider = registered_token.instances[-1]
+    provider.on_credentials_update({"email": "u@example.com", "refresh_token": "rt-rotated"})
+    await hass.async_block_till_done()
+    assert dict(entry.data) == {"provider": "faketoken", "email": "u@example.com",
+                                "refresh_token": "rt-rotated"}
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.runtime_data is coordinator
+    assert len(registered_token.instances) == 1
+
+
+async def test_options_change_still_reloads(hass, registered_token):
+    entry = MockConfigEntry(domain=DOMAIN, unique_id="faketoken_account-1", data=TOKEN_DATA)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data
+    hass.config_entries.async_update_entry(entry, options={"excluded": ["ga1"]})
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.runtime_data is not coordinator

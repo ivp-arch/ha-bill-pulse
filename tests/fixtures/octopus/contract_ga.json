@@ -1,0 +1,73 @@
+{
+  "data": {
+    "account": {
+      "properties": [
+        {
+          "id": "900001",
+          "gasSupplyPoints": [
+            {
+              "id": "800001",
+              "product": {
+                "__typename": "GasProductType",
+                "displayName": "Octopus Fissa 12M Gas",
+                "params": {
+                  "productType": "FIXED_SINGLE_RATE",
+                  "annualStandingCharge": "84",
+                  "consumptionCharge": "0,36"
+                },
+                "prices": {
+                  "annualStandingCharge": "84.00",
+                  "consumptionCharge": "0.360000"
+                }
+              },
+              "agreements": {
+                "edges": [
+                  {
+                    "node": {
+                      "validFrom": "2026-12-31T23:00:00+00:00",
+                      "validTo": null,
+                      "isActive": false,
+                      "product": {
+                        "__typename": "GasProductType",
+                        "displayName": "Octopus Flex Gas",
+                        "params": {
+                          "productType": "VARIABLE",
+                          "consumptionCharge": "0,06",
+                          "annualStandingCharge": "84"
+                        },
+                        "prices": {
+                          "annualStandingCharge": "84.00",
+                          "consumptionCharge": "0.060000"
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "node": {
+                      "validFrom": "2025-12-31T23:00:00+00:00",
+                      "validTo": "2026-12-31T23:00:00+00:00",
+                      "isActive": true,
+                      "product": {
+                        "__typename": "GasProductType",
+                        "displayName": "Octopus Fissa 12M Gas",
+                        "params": {
+                          "productType": "FIXED_SINGLE_RATE",
+                          "annualStandingCharge": "84",
+                          "consumptionCharge": "0,36"
+                        },
+                        "prices": {
+                          "annualStandingCharge": "84.00",
+                          "consumptionCharge": "0.360000"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

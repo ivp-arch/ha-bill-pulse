@@ -29,6 +29,13 @@ def _unit(snap: SupplySnapshot) -> str:
     return data.unit if data is not None else _DEFAULT_UNIT[snap.supply.utility]
 
 
+def _price_unit(snap: SupplySnapshot) -> str:
+    # The contract may price a different unit than the meter reads (Smc vs m³).
+    contract = snap.contract.data
+    unit = contract.unit if contract is not None and contract.unit else _unit(snap)
+    return f"€/{unit}"
+
+
 @dataclass(frozen=True, kw_only=True)
 class ValueDescription(SensorEntityDescription):
     """A value read from one block of a snapshot."""
@@ -51,7 +58,7 @@ VALUE_SENSORS: tuple[ValueDescription, ...] = (
         translation_key="unit_price",
         block="contract",
         value_fn=lambda d: d.unit_price,
-        unit_fn=lambda s: f"€/{_unit(s)}",
+        unit_fn=_price_unit,
     ),
     ValueDescription(
         key="monthly_installment",

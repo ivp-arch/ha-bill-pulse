@@ -32,3 +32,13 @@ def test_registry_is_a_dict_of_provider_classes():
     from custom_components.bill_pulse.providers import PROVIDERS
 
     assert all(issubclass(cls, Provider) and cls.KEY == key for key, cls in PROVIDERS.items())
+
+
+def test_default_stored_credentials_are_a_copy_of_the_credentials():
+    from .conftest import FakeProvider
+
+    creds = {"username": "u", "password": "p"}
+    provider = FakeProvider(None, creds)
+    assert provider.stored_credentials() == creds
+    assert provider.stored_credentials() is not creds
+    assert provider.on_credentials_update is None

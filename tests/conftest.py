@@ -137,9 +137,9 @@ class FakeProvider(Provider):
             Supply("ee1", Utility.ELECTRICITY,
                    SupplyStatus.CLOSED if type(self).all_closed else SupplyStatus.ACTIVE,
                    "fake", "Fake Electricity",
-                   {"pod": self.SECRET_ID}),
+                   private_ref={"pod": self.SECRET_ID}),
             Supply("ga1", Utility.GAS, SupplyStatus.CLOSED, "fake", "Fake Gas",
-                   {"pdr": "PDR-SECRET"}),
+                   private_ref={"pdr": "PDR-SECRET"}),
         ]
 
     async def async_fetch_consumption(self, supply):
@@ -182,3 +182,43 @@ def registered_fake(monkeypatch):
 
 
 FAKE_DATA = {"provider": "fake", "username": "u@example.com", "password": "old"}
+
+
+class TokenProvider(FakeProvider):
+    """Stores email + a rotating refresh token, never the password."""
+
+    KEY = "faketoken"
+    NAME = "Fake Token"
+    AUTH_FIELDS = (AuthField("email", False), AuthField("password", True))
+    validate_mode = None
+
+    async def async_validate(self):
+        self._check()
+        if "refresh_token" in self._credentials:
+            raise ProviderAuthError("stale refresh token sent back")
+        if type(self).validate_mode == "other_account":
+            return "account-2"
+        self._credentials = {"email": self._credentials["email"], "refresh_token": "rt-from-login"}
+        return "account-1"
+
+    def stored_credentials(self):
+        return {"email": self._credentials["email"], "refresh_token": self._credentials["refresh_token"]}
+
+
+@pytest.fixture
+def registered_token(monkeypatch):
+    """Register TokenProvider as provider "faketoken" (fresh subclass per test)."""
+    from custom_components.bill_pulse.providers import PROVIDERS
+
+    class Registered(TokenProvider):
+        instances: list = []
+
+        def __init__(self, session=None, credentials=None):
+            super().__init__(session, credentials)
+            Registered.instances.append(self)
+
+    monkeypatch.setitem(PROVIDERS, "faketoken", Registered)
+    return Registered
+
+
+TOKEN_DATA = {"provider": "faketoken", "email": "u@example.com", "refresh_token": "rt-old"}

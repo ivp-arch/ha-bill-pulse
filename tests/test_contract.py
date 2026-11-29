@@ -27,8 +27,16 @@ def test_zero_is_kept_and_missing_is_null(snapshot_ok):
 def test_contract_keys_include_unit(snapshot_ok):
     a = summary_attributes(snapshot_ok)
     assert set(a["contract"]) == {"offer_name", "unit_price", "fixed_fee_monthly", "monthly_installment",
-                                  "annual_cap", "end_date", "unit"}
+                                  "annual_cap", "end_date", "unit", "price_type", "price_spread"}
     assert a["contract"]["unit"] is None  # positional construction keeps unit unset
+    assert a["contract"]["price_type"] is None and a["contract"]["price_spread"] is None
+
+
+def test_variable_price_is_exposed(snapshot_ok):
+    data = replace(snapshot_ok.contract.data, unit_price=None, price_type="variable", price_spread=0.06)
+    snap = replace(snapshot_ok, contract=replace(snapshot_ok.contract, data=data))
+    contract = summary_attributes(snap)["contract"]
+    assert (contract["price_type"], contract["unit_price"], contract["price_spread"]) == ("variable", None, 0.06)
 
 
 def test_contract_unit_is_exposed(snapshot_ok):

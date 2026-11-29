@@ -76,6 +76,9 @@ class Contract:
     annual_cap: float | None
     end_date: date | None
     unit: str | None = None  # unit of unit_price and annual_cap, e.g. "kWh"
+    price_type: str | None = None  # "fixed" | "variable"
+    # Variable offers: EUR per unit added to the index (unit_price is then None).
+    price_spread: float | None = None
 
 
 @dataclass(frozen=True)

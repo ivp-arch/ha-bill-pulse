@@ -63,14 +63,16 @@ is installed with `npx playwright install --with-deps chromium`.
 
 The suite runs against `pytest-homeassistant-custom-component` (pins a Home
 Assistant release). No network: NeN is mocked with `aioclient_mock` and a fake
-Cognito (`tests/nen_helpers.py`, anonymous fixtures in `tests/fixtures/nen/`).
+Cognito (`tests/nen_helpers.py`, anonymous fixtures in `tests/fixtures/nen/`);
+Octopus is mocked the same way (`tests/octopus_helpers.py`, anonymous fixtures
+in `tests/fixtures/octopus/`).
 
 ## Layout
 
 | Path | Role |
 |---|---|
 | `custom_components/bill_pulse/providers/base.py` | `Provider` interface and errors |
-| `custom_components/bill_pulse/providers/<name>.py` | One adapter per provider (only `nen.py` today) |
+| `custom_components/bill_pulse/providers/<name>.py` | One adapter per provider (`nen.py` and `octopus.py`) |
 | `custom_components/bill_pulse/providers/__init__.py` | `PROVIDERS` registry |
 | `custom_components/bill_pulse/models.py` | Provider-independent dataclasses, standard library only |
 | `custom_components/bill_pulse/contract.py` | Pure functions building the attribute contract |
@@ -111,7 +113,12 @@ Cognito (`tests/nen_helpers.py`, anonymous fixtures in `tests/fixtures/nen/`).
 - **Blocks are independent.** Consumption, contract and bill are fetched
   separately; an update fails only if every supported block of every *active*
   supply fails.
-- **Credentials** live in `entry.data` and therefore in HA backups.
+- **Credentials** live in `entry.data` and therefore in HA backups. Each provider
+  decides what is stored (`stored_credentials()`); never store a password the
+  provider does not need.
+- **Reauth does not reload directly.** The config flow only updates the entry;
+  the update listener in `__init__.py` reloads it (the flow reloads itself only
+  when nothing changed or no listener is registered).
 
 ## Adding a provider
 
@@ -121,7 +128,10 @@ Cognito (`tests/nen_helpers.py`, anonymous fixtures in `tests/fixtures/nen/`).
 2. Register it in `PROVIDERS`.
 3. Add anonymous fixtures and tests mirroring `tests/test_provider_nen.py`
    (dirty numbers, 401/re-login, rejected credentials vs network errors).
-4. Add any new credential field labels to `strings.json` and both translations.
+4. If the provider rotates tokens, override `stored_credentials()` (return only
+   what must persist, no unneeded passwords) and call `on_credentials_update`
+   with the new dict when they change.
+5. Add any new credential field labels to `strings.json` and both translations.
 
 ## Conventions
 

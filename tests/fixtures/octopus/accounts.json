@@ -1,0 +1,15 @@
+{
+  "data": {
+    "viewer": {
+      "accounts": [
+        {
+          "number": "A-00000000",
+          "ledgers": [
+            {"number": "L-EE-00000000", "ledgerType": "ITA_ELECTRICITY_LEDGER"},
+            {"number": "L-GA-00000000", "ledgerType": "ITA_GAS_LEDGER"}
+          ]
+        }
+      ]
+    }
+  }
+}
