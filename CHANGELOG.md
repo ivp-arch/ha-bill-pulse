@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.6.0 (unreleased)
+
+- NeN no longer stores the password. `entry.data` holds the email
+  (`username`), the Cognito refresh token (`refresh_token`) and the time of the
+  password sign-in (`signed_in_at`); each update renews the access token with
+  the refresh token. The password is used only at sign-in and in reauth.
+- Automatic migration: an existing NeN entry (with the stored password) signs
+  in one last time at the first start after the update, saves the refresh token
+  and removes the password. If that sign-in fails because of the network,
+  nothing is changed and Home Assistant retries the setup; if NeN rejects the password,
+  Home Assistant asks for it again.
+- When NeN refuses the refresh token (expired or revoked), Home Assistant asks
+  for the password again (reauth). The lifetime is set by NeN and unknown
+  (Cognito default: 30 days); the time since the password sign-in is logged at
+  debug level when the refresh token is renewed and when it is refused.
+- A rotated refresh token is saved through `on_credentials_update`; the update
+  listener recognises it as its own change, so it does not reload the entry.
+
 ## 0.5.0 (unreleased)
 
 - Dimensione provider and the new `internet` utility: one supply per fixed

@@ -3,6 +3,10 @@
 Login, endpoints and response shapes adapted from nen-hacs-component
 (https://github.com/abonforti/nen-hacs-component, MIT License, see NOTICE).
 NeN's API is unofficial and undocumented: it may change without notice.
+
+Only a Cognito refresh token is stored: the password is used once, for the
+first login, and then dropped. When the refresh token is refused, Home
+Assistant asks for the password again.
 """
 
 from __future__ import annotations
@@ -10,10 +14,11 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 import aiohttp
+from homeassistant.util import dt as dt_util
 
 from ..models import (
     Bill,
@@ -53,11 +58,11 @@ _LABEL = {Utility.ELECTRICITY: "Electricity", Utility.GAS: "Gas"}
 _BILL_STATUS = {"PAY_OK": BillStatus.PAID}
 
 
-def _make_cognito(username: str):
+def _make_cognito(username: str, refresh_token: str | None = None):
     """Create the Cognito client (replaced in tests)."""
     from pycognito import Cognito
 
-    return Cognito(COGNITO_USER_POOL_ID, COGNITO_CLIENT_ID, username=username)
+    return Cognito(COGNITO_USER_POOL_ID, COGNITO_CLIENT_ID, username=username, refresh_token=refresh_token)
 
 
 _MONTHS = {m: i for i, m in enumerate(
@@ -104,44 +109,110 @@ class NenProvider(Provider):
     POLL_INTERVAL = timedelta(hours=6)
 
     def __init__(self, session: aiohttp.ClientSession, credentials: dict[str, str]) -> None:
-        super().__init__(session, credentials)
+        super().__init__(session, dict(credentials))
         self._username = credentials.get("username", "").strip()
+        self._refresh_token: str | None = credentials.get("refresh_token") or None
+        signed_in_at = credentials.get("signed_in_at")
+        self._signed_in_at = signed_in_at if isinstance(signed_in_at, str) else None
         self._token: str | None = None
         self._token_expiry = 0.0
+        # Never log in or renew twice in parallel (blocks are fetched concurrently).
+        self._auth_lock = asyncio.Lock()
         # Per-update caches, reset by async_list_supplies.
         self._bills: dict[str, list[dict]] = {}
         self._consumption_raw: dict[str, dict] = {}
 
+    def stored_credentials(self) -> dict[str, str]:
+        stored = {"username": self._username}
+        if self._refresh_token:
+            stored["refresh_token"] = self._refresh_token
+        if self._signed_in_at:
+            stored["signed_in_at"] = self._signed_in_at
+        return stored
+
     # --- auth -------------------------------------------------------------
 
-    def _login_sync(self) -> str:
+    def _auth_sync(self, password: str | None) -> Any:
+        """Log in with the password, or renew with the refresh token (blocking)."""
         from botocore.exceptions import ClientError
 
-        cognito = _make_cognito(self._username)
+        cognito = _make_cognito(self._username, None if password else self._refresh_token)
         try:
-            cognito.authenticate(password=self._credentials.get("password", ""))
+            if password:
+                cognito.authenticate(password=password)
+            else:
+                cognito.renew_access_token()
         except ClientError as err:
             code = err.response.get("Error", {}).get("Code", "")
             if code in _CREDENTIAL_ERRORS:
+                if not password:
+                    self._log_refresh_age()
                 raise ProviderAuthError(f"credentials rejected ({code})") from err
             raise ProviderError(f"authentication failed ({code})") from err
         if not cognito.id_token:
             raise ProviderError("authentication returned no token")
-        return cognito.id_token
+        if password and not cognito.refresh_token:
+            raise ProviderError("authentication returned no refresh token")
+        return cognito
 
-    async def _ensure_token(self) -> str:
-        if self._token and time.monotonic() < self._token_expiry:
-            return self._token
+    def _token_age(self) -> float | None:
+        """Days since the password login, or None when unknown."""
+        try:
+            signed_in = datetime.fromisoformat(self._signed_in_at or "")
+        except ValueError:
+            return None
+        if signed_in.tzinfo is None:
+            return None
+        return (dt_util.utcnow() - signed_in).total_seconds() / 86400
+
+    def _log_refresh_age(self) -> None:
+        days = self._token_age()
+        if days is None:
+            _LOGGER.debug("NeN: refresh token refused, age unknown")
+        else:
+            _LOGGER.debug("NeN: refresh token refused after %.1f days", days)
+
+    async def _obtain_token(self) -> str:
+        password = self._credentials.get("password") or None
+        if not password and not self._refresh_token:
+            _LOGGER.warning("NeN: no refresh token or password stored, sign in again")
+            raise ProviderAuthError("no refresh token or password")
         loop = asyncio.get_running_loop()
         try:
-            token = await loop.run_in_executor(None, self._login_sync)
+            cognito = await loop.run_in_executor(None, self._auth_sync, password)
         except ProviderError:
             raise
         except Exception as err:  # noqa: BLE001 - network or AWS failure
             raise ProviderError(f"authentication unavailable: {type(err).__name__}") from err
-        self._token = token
-        self._token_expiry = time.monotonic() + _TOKEN_LIFETIME
-        return token
+
+        if password:
+            self._refresh_token = cognito.refresh_token
+            self._signed_in_at = dt_util.utcnow().isoformat(timespec="seconds")
+            # Drops the password: from now on only the refresh token is used.
+            self._credentials = self.stored_credentials()
+            changed = True
+            _LOGGER.debug("NeN: signed in with the password, refresh token kept")
+        else:
+            changed = bool(cognito.refresh_token) and cognito.refresh_token != self._refresh_token
+            if changed:
+                self._refresh_token = cognito.refresh_token
+                self._credentials = self.stored_credentials()
+            days = self._token_age()
+            _LOGGER.debug(
+                "NeN: token renewed (refresh token changed: %s, refresh token age %s)",
+                "yes" if changed else "no",
+                "unknown" if days is None else f"{days:.1f} days",
+            )
+        if changed and self.on_credentials_update is not None:
+            self.on_credentials_update(self.stored_credentials())
+        return cognito.id_token
+
+    async def _ensure_token(self) -> str:
+        async with self._auth_lock:
+            if not (self._token and time.monotonic() < self._token_expiry):
+                self._token = await self._obtain_token()
+                self._token_expiry = time.monotonic() + _TOKEN_LIFETIME
+            return self._token
 
     async def _get(self, path: str, *, raw_auth: bool = False, params: dict | None = None) -> Any:
         for attempt in (1, 2):
@@ -185,6 +256,8 @@ class NenProvider(Provider):
             for sub in profile.get("subscriptions", []) or []:
                 if sub.get("id") and sub.get("code"):
                     opp_codes[sub["id"]] = sub["code"]
+        except ProviderAuthError:
+            raise
         except ProviderError:
             _LOGGER.warning("NeN: profile details unavailable, unit prices will be missing")
 

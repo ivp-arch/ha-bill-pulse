@@ -13,7 +13,7 @@ Supported providers in this version: **NeN**, **Octopus Energy Italy**, **Eni Pl
 3. Settings → Devices & services → Add integration → **Bill Pulse**.
 4. Choose the provider and enter your customer-area credentials (Dimensione also asks for the one-time code it sends you).
 
-The folder includes `www/`, which holds the dashboard card: copy the whole `custom_components/bill_pulse` folder, not only the Python files. After updating the integration, reload the browser emptying its cache (hard reload) so the new card is loaded. To check the version, open the browser console and look for `BILL-PULSE-CARD 0.5.0`.
+The folder includes `www/`, which holds the dashboard card: copy the whole `custom_components/bill_pulse` folder, not only the Python files. After updating the integration, reload the browser emptying its cache (hard reload) so the new card is loaded. To check the version, open the browser console and look for `BILL-PULSE-CARD 0.6.0`.
 
 Requires Home Assistant 2026.10 or later.
 
@@ -59,7 +59,9 @@ The visual editor offers the same options. A **Summary** sensor that Home Assist
 
 ### NeN
 
-Reads the NeN customer area with your username and password. The password is stored, because the service offers no refresh token.
+- **What it reads**: your NeN customer area, with your username and password.
+- **Credentials**: email and password are asked only when you add the account and when the session ends. Only the email, a Cognito refresh token and the time of the sign-in are kept, never the password. Each update renews the access token with the refresh token, and a new refresh token, if NeN issues one, is saved. When NeN refuses the refresh token, Home Assistant asks you for the password again. How long the token lasts is set by NeN and is not known (the Cognito default is 30 days); Bill Pulse logs the time since the password sign-in at debug level when the refresh token is renewed and when it is refused.
+- **Updating from 0.5.0 or earlier**: an existing NeN account migrates by itself at the first start after the update: it signs in one last time with the stored password and then removes it from the configuration. If that sign-in fails, nothing changes and Home Assistant retries the setup (a wrong password asks you to sign in again).
 
 ### Octopus Energy Italy
 
@@ -82,7 +84,7 @@ Reads the NeN customer area with your username and password. The password is sto
 
 ## Personal data
 
-- Credentials are stored in the Home Assistant configuration and therefore **in backups too**. Each provider decides what is kept: NeN stores the password, Octopus Energy Italy only the email and a refresh token, Eni Plenitude only the email, the session token and the Gigya device cookies, Dimensione only the email, the two session cookies and the sign-in time (never the password or the one-time code).
+- Credentials are stored in the Home Assistant configuration and therefore **in backups too**. Each provider decides what is kept: NeN only the email, a refresh token and the sign-in time (never the password), Octopus Energy Italy only the email and a refresh token, Eni Plenitude only the email, the session token and the Gigya device cookies, Dimensione only the email, the two session cookies and the sign-in time (never the password or the one-time code).
 - Address, POD/PDR, contract and invoice numbers, and (Dimensione) router and PPPoE credentials, tax code and IBAN never appear in entity attributes, logs or diagnostics.
 
 ## Development

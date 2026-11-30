@@ -12,7 +12,8 @@ async def test_diagnostics_redacted(hass, aioclient_mock, monkeypatch):
     entry = await setup_nen(hass, aioclient_mock, monkeypatch)
     diag = await async_get_config_entry_diagnostics(hass, entry)
     dumped = json.dumps(diag, default=str)
-    assert "pw" not in json.dumps(diag["entry"]["data"])
+    assert "rt-stored" not in dumped
+    assert diag["entry"]["data"]["refresh_token"] == "**REDACTED**"
     assert "test@example.com" not in dumped
     for secret in NEN_FIXTURE_SECRETS:
         assert secret not in dumped, secret

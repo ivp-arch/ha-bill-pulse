@@ -8,9 +8,9 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.bill_pulse.const import DOMAIN
 
 from .helpers import entity_id, unique_ids
-from .nen_helpers import NEN_FIXTURE_SECRETS, install_fake_cognito, mock_backend, rejected
+from .nen_helpers import NEN_FIXTURE_SECRETS, STORED, install_fake_cognito, mock_backend, rejected
 
-NEN_DATA = {"provider": "nen", "username": "test@example.com", "password": "pw"}
+NEN_DATA = {"provider": "nen", **STORED}
 
 
 async def setup_nen(hass, aioclient_mock, monkeypatch, home_contexts="home_contexts.json"):

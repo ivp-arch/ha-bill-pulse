@@ -25,13 +25,22 @@ def load(name: str):
 
 
 class FakeCognito:
-    """Stand-in for pycognito.Cognito. Behaviour is set on the class."""
+    """Stand-in for pycognito.Cognito. Behaviour is set on the class.
+
+    ``error`` is raised by authenticate and renew_access_token; ``rotate`` (a
+    string) is the refresh token a renewal hands back, None keeps the old one
+    (Cognito's default). ``renewed_with`` records the refresh tokens used.
+    """
 
     logins = 0
+    renewals = 0
     error: Exception | None = None
+    rotate: str | None = None
+    renewed_with: list = []
 
-    def __init__(self, pool_id, client_id, username=None):
+    def __init__(self, pool_id, client_id, username=None, refresh_token=None):
         self.username = username
+        self.refresh_token = refresh_token
         self.id_token = None
 
     def authenticate(self, password):
@@ -39,18 +48,32 @@ class FakeCognito:
         if type(self).error is not None:
             raise type(self).error
         self.id_token = f"token-{type(self).logins}"
+        self.refresh_token = f"rt-{type(self).logins}"
+
+    def renew_access_token(self):
+        cls = type(self)
+        cls.renewals += 1
+        cls.renewed_with.append(self.refresh_token)
+        if cls.error is not None:
+            raise cls.error
+        self.id_token = f"token-renewed-{cls.renewals}"
+        if cls.rotate is not None:
+            self.refresh_token = cls.rotate
 
 
-def install_fake_cognito(monkeypatch, error: Exception | None = None):
+def install_fake_cognito(monkeypatch, error: Exception | None = None, rotate: str | None = None):
     FakeCognito.logins = 0
+    FakeCognito.renewals = 0
     FakeCognito.error = error
-    monkeypatch.setattr(nen, "_make_cognito", lambda username: FakeCognito(
-        nen.COGNITO_USER_POOL_ID, nen.COGNITO_CLIENT_ID, username=username))
+    FakeCognito.rotate = rotate
+    FakeCognito.renewed_with = []
+    monkeypatch.setattr(nen, "_make_cognito", lambda username, refresh_token=None: FakeCognito(
+        nen.COGNITO_USER_POOL_ID, nen.COGNITO_CLIENT_ID, username=username, refresh_token=refresh_token))
     return FakeCognito
 
 
-def rejected() -> ClientError:
-    return ClientError({"Error": {"Code": "NotAuthorizedException", "Message": "x"}}, "InitiateAuth")
+def rejected(code: str = "NotAuthorizedException") -> ClientError:
+    return ClientError({"Error": {"Code": code, "Message": "x"}}, "InitiateAuth")
 
 
 def mock_backend(aioclient_mock, home_contexts="home_contexts.json", fail_ee_consumption=False,
@@ -70,7 +93,13 @@ def mock_backend(aioclient_mock, home_contexts="home_contexts.json", fail_ee_con
     aioclient_mock.get(f"{API}/bills/details/home-2", json={"invoices": []})
 
 
-def make_provider(hass):  # noqa: D103
+STORED = {"username": "test@example.com", "refresh_token": "rt-stored", "signed_in_at": "2026-11-26T12:00:00+00:00"}
+
+
+def make_provider(hass, credentials=None):  # noqa: D103
+    """A provider as the config flow builds it (password), or from stored credentials."""
     from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-    return nen.NenProvider(async_get_clientsession(hass), {"username": " Test@Example.com ", "password": "pw"})
+    if credentials is None:
+        credentials = {"username": " Test@Example.com ", "password": "pw"}
+    return nen.NenProvider(async_get_clientsession(hass), dict(credentials))
