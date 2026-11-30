@@ -1,7 +1,7 @@
 """Generate the card test fixtures from the attribute contract.
 
 Run from the repo root: python tests/card/fixtures/generate.py
-Writes home.json, edge.json, variable.json and bands.json next to this file (deterministic output).
+Writes home.json, edge.json, variable.json, bands.json and internet.json next to this file (deterministic output).
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ from custom_components.bill_pulse.models import (  # noqa: E402
     Consumption,
     Contract,
     Granularity,
+    NextBill,
     Supply,
     SupplySnapshot,
     SupplyStatus,
@@ -48,8 +49,9 @@ NO_BILL = ok(None)
 
 
 def supply(utility, index=1, status=SupplyStatus.ACTIVE, provider="nen"):
-    name = {"octopus": "Octopus", "plenitude": "Plenitude"}.get(provider, "NeN")
-    label = f"{name} {'Electricity' if utility is Utility.ELECTRICITY else 'Gas'}"
+    name = {"octopus": "Octopus", "plenitude": "Plenitude", "dimensione": "Dimensione"}.get(provider, "NeN")
+    kind = {Utility.ELECTRICITY: "Electricity", Utility.INTERNET: "Internet"}.get(utility, "Gas")
+    label = f"{name} {kind}"
     if index > 1:
         label += f" {index}"
     return Supply(
@@ -184,6 +186,48 @@ bands = {
 }
 
 
+# Internet lines as the Dimensione adapter reports them: no consumption, the monthly fee in
+# fixed_fee_monthly, the provider's forecast of the next bill in Bill.next.
+INTERNET = Utility.INTERNET
+internet = {
+    "sensor.dimensione_internet_riepilogo": entity(
+        SupplySnapshot(
+            supply(INTERNET, provider="dimensione"),
+            UNSUPPORTED,
+            ok(contract_data("Fibra Casa", fee=29.9, end=date(2027, 10, 15))),
+            ok(
+                Bill(
+                    29.90,
+                    "EUR",
+                    date(2026, 11, 1),
+                    date(2026, 12, 16),
+                    BillStatus.UNPAID,
+                    next=NextBill(26.9, date(2026, 12, 1)),
+                )
+            ),
+        )
+    ),
+    # No forecast: the offer name takes the third line.
+    "sensor.dimensione_internet_2_riepilogo": entity(
+        SupplySnapshot(
+            supply(INTERNET, 2, provider="dimensione"),
+            UNSUPPORTED,
+            ok(contract_data("Fibra Base", fee=24.9)),
+            ok(Bill(24.90, "EUR", date(2026, 11, 1), date(2026, 11, 16), BillStatus.PAID)),
+        )
+    ),
+    # No forecast, no offer name, no fee, no bills yet (amounts null, status unknown).
+    "sensor.dimensione_internet_3_riepilogo": entity(
+        SupplySnapshot(
+            supply(INTERNET, 3, provider="dimensione"),
+            UNSUPPORTED,
+            ok(contract_data()),
+            ok(Bill(None, "EUR", None, None, BillStatus.UNKNOWN)),
+        )
+    ),
+}
+
+
 def write(name, entities):
     data = {
         "_source": {
@@ -201,3 +245,4 @@ if __name__ == "__main__":
     write("edge", edge)
     write("variable", variable)
     write("bands", bands)
+    write("internet", internet)

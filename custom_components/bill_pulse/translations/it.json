@@ -22,11 +22,20 @@
         "data": {
           "password": "Password"
         }
+      },
+      "otp": {
+        "title": "Codice di verifica",
+        "description": "Inserisci il codice che {provider} ti ha inviato.",
+        "data": {
+          "code": "Codice"
+        }
       }
     },
     "error": {
       "invalid_auth": "Credenziali non valide.",
-      "cannot_connect": "Impossibile contattare il fornitore. Riprova più tardi."
+      "cannot_connect": "Impossibile contattare il fornitore. Riprova più tardi.",
+      "invalid_otp": "Codice non valido: te ne abbiamo inviato uno nuovo.",
+      "otp_expired": "Codice scaduto: te ne abbiamo inviato uno nuovo."
     },
     "abort": {
       "already_configured": "Questo account è già configurato.",
@@ -40,6 +49,9 @@
     },
     "gas": {
       "name": "{provider} Gas{index}"
+    },
+    "internet": {
+      "name": "Internet {provider}{index}"
     }
   },
   "options": {
@@ -72,6 +84,9 @@
       },
       "unit_price": {
         "name": "Prezzo unitario"
+      },
+      "monthly_fee": {
+        "name": "Canone mensile"
       },
       "monthly_installment": {
         "name": "Rata mensile"

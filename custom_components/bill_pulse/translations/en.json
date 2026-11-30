@@ -22,11 +22,20 @@
         "data": {
           "password": "Password"
         }
+      },
+      "otp": {
+        "title": "Verification code",
+        "description": "Enter the code {provider} sent you.",
+        "data": {
+          "code": "Code"
+        }
       }
     },
     "error": {
       "invalid_auth": "Invalid credentials.",
-      "cannot_connect": "Cannot reach the provider. Try again later."
+      "cannot_connect": "Cannot reach the provider. Try again later.",
+      "invalid_otp": "Invalid code: we sent you a new one.",
+      "otp_expired": "Code expired: we sent you a new one."
     },
     "abort": {
       "already_configured": "This account is already configured.",
@@ -40,6 +49,9 @@
     },
     "gas": {
       "name": "{provider} Gas{index}"
+    },
+    "internet": {
+      "name": "{provider} Internet{index}"
     }
   },
   "options": {
@@ -72,6 +84,9 @@
       },
       "unit_price": {
         "name": "Unit price"
+      },
+      "monthly_fee": {
+        "name": "Monthly fee"
       },
       "monthly_installment": {
         "name": "Monthly installment"

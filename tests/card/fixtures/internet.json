@@ -1,0 +1,148 @@
+{
+  "_source": {
+    "contract_version": 1,
+    "date": "2026-11-29",
+    "generated_by": "tests/card/fixtures/generate.py"
+  },
+  "sensor.dimensione_internet_2_riepilogo": {
+    "attributes": {
+      "blocks": {
+        "bill": {
+          "status": "ok",
+          "updated_at": "2026-11-13T07:10:00+00:00"
+        },
+        "consumption": {
+          "status": "unsupported",
+          "updated_at": null
+        },
+        "contract": {
+          "status": "ok",
+          "updated_at": "2026-11-13T07:10:00+00:00"
+        }
+      },
+      "consumption": null,
+      "contract": {
+        "annual_cap": null,
+        "end_date": null,
+        "fixed_fee_monthly": 24.9,
+        "monthly_installment": null,
+        "offer_name": "Fibra Base",
+        "price_spread": null,
+        "price_type": null,
+        "unit": null,
+        "unit_price": null
+      },
+      "contract_version": 1,
+      "last_bill": {
+        "amount": 24.9,
+        "currency": "EUR",
+        "due_date": "2026-11-16",
+        "issue_date": "2026-11-01",
+        "status": "paid"
+      },
+      "next_bill": null,
+      "provider": "dimensione",
+      "provider_name": "Dimensione",
+      "supply_index": 2,
+      "supply_label": "Dimensione Internet 2",
+      "supply_status": "active",
+      "utility": "internet"
+    },
+    "state": "ok"
+  },
+  "sensor.dimensione_internet_3_riepilogo": {
+    "attributes": {
+      "blocks": {
+        "bill": {
+          "status": "ok",
+          "updated_at": "2026-11-13T07:10:00+00:00"
+        },
+        "consumption": {
+          "status": "unsupported",
+          "updated_at": null
+        },
+        "contract": {
+          "status": "ok",
+          "updated_at": "2026-11-13T07:10:00+00:00"
+        }
+      },
+      "consumption": null,
+      "contract": {
+        "annual_cap": null,
+        "end_date": null,
+        "fixed_fee_monthly": null,
+        "monthly_installment": null,
+        "offer_name": null,
+        "price_spread": null,
+        "price_type": null,
+        "unit": null,
+        "unit_price": null
+      },
+      "contract_version": 1,
+      "last_bill": {
+        "amount": null,
+        "currency": "EUR",
+        "due_date": null,
+        "issue_date": null,
+        "status": "unknown"
+      },
+      "next_bill": null,
+      "provider": "dimensione",
+      "provider_name": "Dimensione",
+      "supply_index": 3,
+      "supply_label": "Dimensione Internet 3",
+      "supply_status": "active",
+      "utility": "internet"
+    },
+    "state": "ok"
+  },
+  "sensor.dimensione_internet_riepilogo": {
+    "attributes": {
+      "blocks": {
+        "bill": {
+          "status": "ok",
+          "updated_at": "2026-11-13T07:10:00+00:00"
+        },
+        "consumption": {
+          "status": "unsupported",
+          "updated_at": null
+        },
+        "contract": {
+          "status": "ok",
+          "updated_at": "2026-11-13T07:10:00+00:00"
+        }
+      },
+      "consumption": null,
+      "contract": {
+        "annual_cap": null,
+        "end_date": "2027-10-15",
+        "fixed_fee_monthly": 29.9,
+        "monthly_installment": null,
+        "offer_name": "Fibra Casa",
+        "price_spread": null,
+        "price_type": null,
+        "unit": null,
+        "unit_price": null
+      },
+      "contract_version": 1,
+      "last_bill": {
+        "amount": 29.9,
+        "currency": "EUR",
+        "due_date": "2026-12-16",
+        "issue_date": "2026-11-01",
+        "status": "unpaid"
+      },
+      "next_bill": {
+        "amount": 26.9,
+        "date": "2026-12-01"
+      },
+      "provider": "dimensione",
+      "provider_name": "Dimensione",
+      "supply_index": 1,
+      "supply_label": "Dimensione Internet",
+      "supply_status": "active",
+      "utility": "internet"
+    },
+    "state": "ok"
+  }
+}

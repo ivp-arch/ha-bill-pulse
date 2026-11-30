@@ -3,7 +3,10 @@
 import json
 from dataclasses import replace
 
+from datetime import date
+
 from custom_components.bill_pulse.contract import summary_attributes, summary_state
+from custom_components.bill_pulse.models import Block, BlockStatus, NextBill, Supply, SupplySnapshot, SupplyStatus, Utility
 
 FORBIDDEN = {"address", "pod", "pdr", "number", "email", "holder", "contract_number"}
 
@@ -12,7 +15,8 @@ def test_attributes_shape_and_no_pii(snapshot_ok):
     a = summary_attributes(snapshot_ok)
     assert a["contract_version"] == 1
     assert set(a) == {"contract_version", "utility", "provider", "provider_name",
-                      "supply_index", "supply_label", "supply_status", "consumption", "contract", "last_bill", "blocks"}
+                      "supply_index", "supply_label", "supply_status", "consumption", "contract", "last_bill", "next_bill",
+                      "blocks"}
     flat = json.dumps(a, default=str)
     assert not any(f'"{k}"' in flat for k in FORBIDDEN)
     assert "IT001E99999999" not in flat and "Via Finta" not in flat
@@ -90,3 +94,29 @@ def test_tou_share_is_exposed_next_to_tou(snapshot_ok):
     snap = replace(snapshot_ok, consumption=replace(snapshot_ok.consumption, data=data))
     consumption = summary_attributes(snap)["consumption"]
     assert consumption["tou"] == tou and consumption["tou_share"] == share
+
+
+def test_next_bill_is_null_without_next(snapshot_ok):
+    a = summary_attributes(snapshot_ok)
+    assert a["next_bill"] is None
+    assert "next" not in a["last_bill"]
+
+
+def test_next_bill_is_top_level_and_not_in_last_bill(snapshot_ok):
+    bill = replace(snapshot_ok.bill.data, next=NextBill(29.9, date(2026, 12, 1)))
+    snap = replace(snapshot_ok, bill=replace(snapshot_ok.bill, data=bill))
+    a = summary_attributes(snap)
+    assert a["next_bill"] == {"amount": 29.9, "date": "2026-12-01"}
+    assert "next" not in a["last_bill"]
+
+
+def test_next_bill_is_null_when_bill_data_is_none(snapshot_ok):
+    snap = replace(snapshot_ok, bill=Block(BlockStatus.PENDING, None, None))
+    assert summary_attributes(snap)["next_bill"] is None
+
+
+def test_internet_utility_with_unsupported_consumption_is_ok(snapshot_ok):
+    supply = Supply("net1", Utility.INTERNET, SupplyStatus.ACTIVE, "dimensione", "Dimensione Internet")
+    snap = SupplySnapshot(supply, Block(BlockStatus.UNSUPPORTED, None, None), snapshot_ok.contract, snapshot_ok.bill)
+    assert summary_attributes(snap)["utility"] == "internet"
+    assert summary_state(snap) == "ok"

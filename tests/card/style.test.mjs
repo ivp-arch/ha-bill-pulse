@@ -78,19 +78,55 @@ for (const theme of ["light", "dark", "mockup-light", "mockup-dark"]) {
   });
 }
 
+for (const theme of ["light", "dark", "mockup-light", "mockup-dark"]) {
+  test(`contrast gate (${theme}): internet rows, router icon >= 3:1, internet tone as text >= 4.5:1`, async () => {
+    await withCard({}, loadFixture("internet"), { theme }, async ({ page, card }) => {
+      // Internet open: its tile sits on the open-row surface; the others on the card background.
+      await openRow(card, "Prossima fattura");
+      // No text uses the internet tone today: a probe in each tile checks it would still pass as text.
+      await card.evaluate((el) => {
+        for (const tile of el.shadowRoot.querySelectorAll(".tile.internet")) {
+          const probe = document.createElement("span");
+          probe.textContent = "internet-tone";
+          probe.style.cssText = "color: var(--bp-internet-fg); font-size: 11px; font-weight: 400";
+          tile.append(probe);
+        }
+      });
+      const report = await contrastReport(page);
+      const texts = report.map((r) => r.text);
+      for (const expected of ["Prossima fattura 26,90 € · 1 dic", "AL MESE", "CANONE", "PROSSIMA FATTURA", "Importo", "26,90 €", "Fibra Base"]) {
+        assert.ok(texts.includes(expected), `${theme}: ${expected} missing from report`);
+      }
+      assert.equal(report.filter((r) => r.text === "internet-tone").length, 3, `${theme}: internet-tone probes missing`);
+      assert.ok(report.filter((r) => r.kind === "graphic").length >= 6, `${theme}: too few graphics`);
+      for (const r of report) {
+        const min = r.kind === "text" ? 4.5 : 3;
+        assert.ok(r.ratio >= min, `${theme}: "${r.text}" (${r.kind}) ratio ${r.ratio} < ${min}`);
+      }
+    });
+  });
+}
+
 for (const [theme, electric, gas] of [
   ["light", "rgb(79, 70, 229)", "rgb(18, 101, 138)"],
   ["dark", "rgb(165, 180, 252)", "rgb(114, 197, 234)"],
   ["mockup-dark", "rgb(165, 180, 252)", "rgb(114, 197, 234)"],
 ]) {
   test(`utility icons use the fixed per-theme colours (${theme})`, async () => {
-    await withCard({}, loadFixture("home"), { theme }, async ({ card }) => {
+    const internet = theme.endsWith("dark")
+      ? { fg: "rgb(111, 214, 192)", bg: "rgba(45, 212, 191, 0.18)" }
+      : { fg: "rgb(15, 107, 90)", bg: "rgba(20, 184, 166, 0.14)" };
+    await withCard({}, { ...loadFixture("home"), ...loadFixture("internet") }, { theme }, async ({ card }) => {
       const c = await card.evaluate((el) => ({
         electric: getComputedStyle(el.shadowRoot.querySelector(".tile.electricity svg")).color,
         gas: getComputedStyle(el.shadowRoot.querySelector(".tile.gas svg")).color,
+        internet: {
+          fg: getComputedStyle(el.shadowRoot.querySelector(".tile.internet svg")).color,
+          bg: getComputedStyle(el.shadowRoot.querySelector(".tile.internet")).backgroundColor,
+        },
         dark: el.hasAttribute("dark"),
       }));
-      assert.deepEqual(c, { electric, gas, dark: theme.endsWith("dark") });
+      assert.deepEqual(c, { electric, gas, internet, dark: theme.endsWith("dark") });
     });
   });
 }

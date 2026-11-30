@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant
 from . import BillPulseConfigEntry
 from .contract import summary_attributes
 
-TO_REDACT = {"username", "email", "password", "token", "refresh_token", "login_token", "gigya_cookies", "pod", "pdr", "address", "number", "private_ref", "unique_id"}
+TO_REDACT = {"username", "email", "password", "token", "refresh_token", "login_token", "gigya_cookies", "session_cookies", "pod", "pdr", "address", "number", "private_ref", "unique_id"}
 
 
 async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: BillPulseConfigEntry) -> dict[str, Any]:
@@ -27,6 +27,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: BillPul
                 "consumption": attrs["consumption"],
                 "contract": attrs["contract"],
                 "last_bill": attrs["last_bill"],
+                "next_bill": attrs["next_bill"],
             }
         )
     return {

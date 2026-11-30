@@ -1,0 +1,78 @@
+{
+  "errors": {},
+  "user": {
+    "id": 900001,
+    "name": "Mario Finto",
+    "email": "cliente@example.com",
+    "phone": "+39 300 0000000",
+    "ts_code": 4400017
+  },
+  "ts_codes": [
+    {
+      "denominazione": "Mario Finto",
+      "codice_fiscale": "FNTMRA80A01H501Z",
+      "ts_code": "4400017"
+    }
+  ],
+  "selected_ts_code": "4400017",
+  "invoices_data": {
+    "invoices": [
+      {
+        "id": 60004,
+        "type": "fattura",
+        "number": "FT-FAKE-0004",
+        "date": "2026-11-01",
+        "due_date": "2026-11-16",
+        "amount": 26.9,
+        "state": "paid",
+        "is_paid": true,
+        "is_due": true,
+        "payment_pending": false,
+        "in_payment_order": false,
+        "causale_bonifico_bancario": "CAUSALE-FAKE-0004"
+      },
+      {
+        "id": 60003,
+        "type": "fattura",
+        "number": "FT-FAKE-0003",
+        "date": "2026-10-01",
+        "due_date": "2026-10-16",
+        "amount": 26.9,
+        "state": "paid",
+        "is_paid": true,
+        "is_due": true,
+        "payment_pending": false,
+        "in_payment_order": false,
+        "causale_bonifico_bancario": "CAUSALE-FAKE-0003"
+      },
+      {
+        "id": 60002,
+        "type": "fattura",
+        "number": "FT-FAKE-0002",
+        "date": "2026-09-01",
+        "due_date": "2026-09-16",
+        "amount": 26.9,
+        "state": "paid",
+        "is_paid": true,
+        "is_due": true,
+        "payment_pending": false,
+        "in_payment_order": false,
+        "causale_bonifico_bancario": "CAUSALE-FAKE-0002"
+      },
+      {
+        "id": 60001,
+        "type": "fattura",
+        "number": "FT-FAKE-0001",
+        "date": "2026-08-01",
+        "due_date": "2026-08-16",
+        "amount": 26.9,
+        "state": "paid",
+        "is_paid": true,
+        "is_due": true,
+        "payment_pending": false,
+        "in_payment_order": false,
+        "causale_bonifico_bancario": "CAUSALE-FAKE-0001"
+      }
+    ]
+  }
+}

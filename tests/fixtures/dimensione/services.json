@@ -1,0 +1,50 @@
+{
+  "errors": {},
+  "user": {
+    "id": 900001,
+    "name": "Mario Finto",
+    "email": "cliente@example.com",
+    "phone": "+39 300 0000000",
+    "ts_code": 4400017
+  },
+  "ts_codes": [
+    {
+      "denominazione": "Mario Finto",
+      "codice_fiscale": "FNTMRA80A01H501Z",
+      "ts_code": "4400017"
+    }
+  ],
+  "selected_ts_code": "4400017",
+  "services": [
+    {
+      "type": "fisso",
+      "name": "Fibra Finta 1000",
+      "state": "open",
+      "contract_id": 70001,
+      "order_id": 80001,
+      "monthly_price": 26.9,
+      "billing_period": "1",
+      "recurring_next_date": "01/12/2026",
+      "contract_total_next_invoice": 26.9,
+      "contract_promotion_info_data": [],
+      "technology": "FTTH",
+      "infrastructure": "Open Fiber",
+      "ip": "203.0.113.10",
+      "ipv6": "2001:db8::10",
+      "location": "Via Finta 12, 00100 Roma RM",
+      "username_pppoe": "pppoe-user-fake",
+      "password_pppoe": "pppoe-pw-secret",
+      "routers": [
+        {
+          "model": "Router Finto",
+          "account": "router-admin-fake",
+          "password": "router-pw-secret"
+        }
+      ],
+      "radius_service_identifier": "radius-fake-0001",
+      "iban": "IT00X0000000000000000000000",
+      "payment_method": "sdd-fake",
+      "payment_terms": "terms-fake"
+    }
+  ]
+}

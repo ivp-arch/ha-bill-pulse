@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.5.0 (unreleased)
+
+- Dimensione provider and the new `internet` utility: one supply per fixed
+  internet line, with the offer name, the monthly fee (`contract.fixed_fee_monthly`),
+  the last bill with its status (paid, unpaid or overdue) and the next bill.
+  There is no consumption for internet: that block is `unsupported`. Data comes
+  from the unofficial Dimensione customer area (Laravel/Inertia), read once per
+  update; the router and PPPoE credentials, tax code, IBAN and the other
+  personal data the portal returns are never read or stored.
+- Login with password and one-time code (OTP), in the config flow and in
+  reauth. New provider interface for it: `Provider.OTP`, `async_start_login`,
+  `async_complete_login`, and the `OtpRejected` and `OtpExpired` errors. The
+  password is held only in memory while the flow runs.
+- Dimensione session: only the email, the two portal session cookies and the
+  sign-in time are stored, never the password or the code. The session lasts
+  2 hours and is renewed by the hourly update (`POLL_INTERVAL`); there is no
+  "remember me", so after an outage longer than about 2 hours Home Assistant
+  asks for the password and a new code. The cookies are redacted in
+  diagnostics. The provider uses its own HTTP session (`OWN_SESSION`).
+- New `next_bill` attribute (amount and date of the next bill, null when the
+  provider gives none) and `internet` as a `utility` value; both additive, the
+  contract version stays. See `docs/attributes-contract.md`.
+- New sensor "Canone mensile" (monthly fee, internet only). The instalment
+  sensor stays for electricity and gas only.
+- The card shows internet lines with a teal colour, a next bill section
+  (amount and date) and no consumption line; its description now mentions
+  internet.
+
 ## 0.4.0 (unreleased)
 
 - Eni Plenitude provider: supplies, current offer (name, fixed or variable,

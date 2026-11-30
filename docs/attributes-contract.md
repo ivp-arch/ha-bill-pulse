@@ -20,7 +20,7 @@ State: `ok` | `partial` | `unavailable` | `auth_required` | `closed`.
 | Attribute | Type | Notes |
 |---|---|---|
 | `contract_version` | int | `1` |
-| `utility` | `"electricity"` \| `"gas"` | |
+| `utility` | `"electricity"` \| `"gas"` \| `"internet"` | |
 | `provider` | string | provider key, e.g. `"nen"` |
 | `provider_name` | string | provider display name, e.g. `"NeN"` |
 | `supply_index` | int ≥ 1 | 1 for the first supply of a utility on the account, 2 for the second... |
@@ -29,6 +29,7 @@ State: `ok` | `partial` | `unavailable` | `auth_required` | `closed`.
 | `consumption` | object \| null | see below; null when never fetched or unsupported |
 | `contract` | object \| null | see below |
 | `last_bill` | object \| null | see below |
+| `next_bill` | object \| null | see below; null when the provider gives no forecast or the bill block has no data yet; on a bill block error it keeps the last success |
 | `blocks` | object | `{consumption, contract, bill}`, each `{status, updated_at}` |
 
 `consumption`: `value` (number \| null), `unit` (`"kWh"`, `"Smc"` or `"m³"`, as
@@ -45,7 +46,7 @@ from `tou`; electricity only).
 is kept in that case.
 
 `contract`: `offer_name`, `unit_price` (EUR per unit), `fixed_fee_monthly`
-(EUR), `monthly_installment` (EUR, fixed-installment offers only),
+(EUR; for `internet` lines it is the monthly fee of the line), `monthly_installment` (EUR, fixed-installment offers only),
 `annual_cap` (in `unit`; null when the offer has no cap, even if the provider
 sends 0), `end_date` (ISO date), `unit` (the unit `unit_price` and
 `annual_cap` refer to, e.g. `"kWh"`, `"Smc"`, `"m³"`), `price_type`
@@ -56,6 +57,12 @@ otherwise; for variable offers `unit_price` is null). Each may be null.
 `last_bill`: `amount` (EUR \| null), `currency` (`"EUR"`), `issue_date`,
 `due_date` (ISO date \| null), `status` (`"paid"` \| `"unpaid"` \| `"overdue"`
 \| `"unknown"`).
+
+`next_bill`: `amount` (EUR \| null), `date` (ISO date \| null): the provider's
+forecast of the next bill. Top level, not part of `last_bill`.
+
+`internet` lines have no consumption: `blocks.consumption.status` is
+`"unsupported"` and `consumption` is null, so the state can still be `ok`.
 
 `blocks.<name>.status`: `"ok"` \| `"error"` \| `"unsupported"` \| `"pending"`;
 `updated_at`: ISO datetime of the last successful fetch \| null. On `"error"`

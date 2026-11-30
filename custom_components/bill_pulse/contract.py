@@ -27,6 +27,20 @@ def _plain(data: Any) -> dict[str, Any] | None:
     return {k: _iso(v) for k, v in asdict(data).items()}
 
 
+def _last_bill(data: Any) -> dict[str, Any] | None:
+    plain = _plain(data)
+    if plain is not None:
+        plain.pop("next", None)
+    return plain
+
+
+def _next_bill(data: Any) -> dict[str, Any] | None:
+    nxt = getattr(data, "next", None)
+    if nxt is None:
+        return None
+    return {"amount": nxt.amount, "date": _iso(nxt.date)}
+
+
 def _provider_name(key: str) -> str:
     cls = PROVIDERS.get(key)
     return cls.NAME if cls else key
@@ -57,7 +71,8 @@ def summary_attributes(s: SupplySnapshot) -> dict[str, Any]:
         "supply_status": str(s.supply.status),
         "consumption": _plain(s.consumption.data),
         "contract": _plain(s.contract.data),
-        "last_bill": _plain(s.bill.data),
+        "last_bill": _last_bill(s.bill.data),
+        "next_bill": _next_bill(s.bill.data),
         "blocks": {
             name: {"status": str(b.status), "updated_at": _iso(b.updated_at)}
             for name, b in s.blocks().items()

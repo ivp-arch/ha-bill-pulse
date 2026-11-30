@@ -1,8 +1,9 @@
 # CLAUDE.md
 
 Guidance for AI coding agents (and humans) working on **Bill Pulse**, a Home
-Assistant custom integration that reads electricity and gas data (last
-consumption, contract, last bill) from Italian energy providers' customer areas.
+Assistant custom integration that reads electricity, gas and internet data (last
+consumption, contract, last bill, next bill) from Italian providers' customer
+areas.
 
 ## Working principles
 
@@ -66,15 +67,17 @@ Assistant release). No network: NeN is mocked with `aioclient_mock` and a fake
 Cognito (`tests/nen_helpers.py`, anonymous fixtures in `tests/fixtures/nen/`);
 Octopus is mocked the same way (`tests/octopus_helpers.py`, anonymous fixtures
 in `tests/fixtures/octopus/`), and so is Plenitude (`tests/plenitude_helpers.py`,
-anonymous fixtures in `tests/fixtures/plenitude/`).
+anonymous fixtures in `tests/fixtures/plenitude/`) and Dimensione
+(`tests/dimensione_helpers.py`, anonymous fixtures in `tests/fixtures/dimensione/`).
 
 ## Layout
 
 | Path | Role |
 |---|---|
 | `custom_components/bill_pulse/providers/base.py` | `Provider` interface and errors |
-| `custom_components/bill_pulse/providers/<name>.py` | One adapter per provider (`nen.py`, `octopus.py` and `plenitude.py`) |
+| `custom_components/bill_pulse/providers/<name>.py` | One adapter per provider (`nen.py`, `octopus.py`, `plenitude.py` and `dimensione.py`) |
 | `custom_components/bill_pulse/providers/plenitude_api.py` | Plenitude portal client (Gigya sign-in chain, headers, service calls) |
+| `custom_components/bill_pulse/providers/dimensione_api.py` | Dimensione portal client (password and one-time-code login, session cookies, Inertia page reads) |
 | `custom_components/bill_pulse/providers/arera_bands.py` | ARERA F1/F2/F3 calendar (holidays, clock changes), standard library only |
 | `custom_components/bill_pulse/providers/__init__.py` | `PROVIDERS` registry |
 | `custom_components/bill_pulse/models.py` | Provider-independent dataclasses, standard library only |
@@ -138,7 +141,15 @@ anonymous fixtures in `tests/fixtures/plenitude/`).
    own aiohttp session instead of the shared one (Plenitude does).
 6. Build supply keys as `{utility}-{provider id}` (`{utility}-{assetId}` for
    Plenitude) so two supplies of the same utility never collide.
-7. Add any new credential field labels to `strings.json` and both translations.
+7. If the login needs a one-time code, set `OTP = True` and implement
+   `async_start_login()` (sends the code) and `async_complete_login(code)`
+   (returns the account id). Raise `OtpRejected` when the code is wrong and
+   `OtpExpired` when the step is over, so the flow can ask again or restart.
+   The flow holds the password only in memory, for the duration of the flow;
+   `stored_credentials()` returns only the email and what the session needs
+   (Dimensione: the two session cookies and the sign-in time). When the session
+   is refused, raise `ProviderAuthError`: reauth asks for the password and a new code.
+8. Add any new credential field labels to `strings.json` and both translations.
 
 ## Conventions
 

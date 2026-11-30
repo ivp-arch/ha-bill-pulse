@@ -5,15 +5,15 @@ const LitElement = Object.getPrototypeOf(customElements.get("ha-panel-lovelace")
 const html = LitElement.prototype.html;
 const css = LitElement.prototype.css;
 
-const CARD_VERSION = "0.4.0";
+const CARD_VERSION = "0.5.0";
 
 const MONTHS_SHORT = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
 const MONTHS_LONG = [
   "gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno",
   "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre",
 ];
-const UTILITY_NAME = { electricity: "Luce", gas: "Gas" };
-const UTILITY_ORDER = { electricity: 0, gas: 1 };
+const UTILITY_NAME = { electricity: "Luce", gas: "Gas", internet: "Internet" };
+const UTILITY_ORDER = { electricity: 0, gas: 1, internet: 2 };
 const DASH = "—";
 const EXPANDABLE = new Set(["normal", "closed"]);
 const STATUS_TEXT = { paid: "Pagata", unpaid: "Da pagare", overdue: "Scaduta" };
@@ -97,6 +97,7 @@ const ICONS = {
   warningSmall: html`<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><line x1="12" y1="8" x2="12" y2="13"></line><line x1="12" y1="16.5" x2="12" y2="16.6"></line></svg>`,
   electricity: html`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"></path><path d="M10 21h4"></path><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"></path></svg>`,
   gas: html`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.2 1-3.8 2.2-5 .2 1.6.9 2.6 1.8 3.2C11 8.6 11.3 5.6 12 3z"></path><path d="M12 21a2.2 2.2 0 0 1-2.2-2.2c0-1.4 1.2-2.2 2.2-3.6 1 1.4 2.2 2.2 2.2 3.6A2.2 2.2 0 0 1 12 21z"></path></svg>`,
+  internet: html`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 10.5a11 11 0 0 1 15 0"></path><path d="M7.5 13.5a6.5 6.5 0 0 1 9 0"></path><circle cx="12" cy="16.5" r="1"></circle><rect x="3" y="19" width="18" height="2.5" rx="1.2"></rect></svg>`,
 };
 const CHEVRON = html`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>`;
 
@@ -143,6 +144,8 @@ class BillPulseCard extends LitElement {
       --bp-electric-bg: rgba(99, 102, 241, 0.14);
       --bp-gas-fg: #12658a;
       --bp-gas-bg: rgba(3, 169, 244, 0.12);
+      --bp-internet-fg: #0f6b5a;
+      --bp-internet-bg: rgba(20, 184, 166, 0.14);
       display: block;
     }
     :host([dark]) {
@@ -155,6 +158,8 @@ class BillPulseCard extends LitElement {
       --bp-electric-bg: rgba(129, 140, 248, 0.2);
       --bp-gas-fg: #72c5ea;
       --bp-gas-bg: rgba(3, 169, 244, 0.16);
+      --bp-internet-fg: #6fd6c0;
+      --bp-internet-bg: rgba(45, 212, 191, 0.18);
     }
     ha-card {
       color: var(--bp-text);
@@ -253,6 +258,10 @@ class BillPulseCard extends LitElement {
       background: var(--bp-gas-bg);
       color: var(--bp-gas-fg);
     }
+    .tile.internet {
+      background: var(--bp-internet-bg);
+      color: var(--bp-internet-fg);
+    }
     .tile.error {
       background: var(--bp-error-bg);
       color: var(--bp-error);
@@ -298,7 +307,8 @@ class BillPulseCard extends LitElement {
       font-size: 13px;
       color: var(--bp-muted);
     }
-    .consumption {
+    .consumption,
+    .next-line {
       display: flex;
       align-items: center;
       gap: 6px;
@@ -374,19 +384,22 @@ class BillPulseCard extends LitElement {
       font-weight: 500;
     }
     .facts,
+    .next-list,
     .updates {
       list-style: none;
       margin: 0;
       padding: 0;
     }
     .facts > li,
+    .next-list > li,
     .updates > li {
       display: flex;
       justify-content: space-between;
       gap: 12px;
       font-size: 13px;
     }
-    .facts > li {
+    .facts > li,
+    .next-list > li {
       padding: 9px 2px;
       border-bottom: 1px solid var(--bp-divider);
     }
@@ -643,6 +656,17 @@ class BillPulseCard extends LitElement {
       : html`<span class="consumption">${this._consumptionText(a)}</span>`;
   }
 
+  /** Third line of an internet row: the next bill when its amount is given, else the offer name, else nothing. */
+  _internetLine(a) {
+    const n = a.next_bill;
+    let text = null;
+    if (n && isNum(n.amount)) {
+      const day = formatDay(n.date);
+      text = `Prossima fattura ${MONEY.format(n.amount)} €${day ? ` · ${day}` : ""}`;
+    } else if (a.contract?.offer_name) text = String(a.contract.offer_name);
+    return text ? html`<span class="next-line">${text}</span>` : "";
+  }
+
   _consumptionText(a) {
     const c = a.consumption;
     if (!c || !isNum(c.value)) return TEXT.noConsumption;
@@ -659,6 +683,10 @@ class BillPulseCard extends LitElement {
   /** { value, meta } for the cost column. */
   _cost(a) {
     const k = a.contract;
+    // Internet lines: the monthly fee of the line.
+    if (a.utility === "internet") {
+      return k && isNum(k.fixed_fee_monthly) ? { value: `${MONEY.format(k.fixed_fee_monthly)} €`, meta: "AL MESE" } : { value: DASH, meta: null };
+    }
     if (k && isNum(k.monthly_installment)) return { value: `${MONEY.format(k.monthly_installment)} €`, meta: "RATA MENSILE" };
     if (k && isNum(k.unit_price)) return { value: priceText(k.unit_price, priceUnit(a)), meta: "PREZZO" };
     if (k && k.price_type === "variable") return { value: "Variabile", meta: "PREZZO" };
@@ -729,7 +757,7 @@ class BillPulseCard extends LitElement {
           ${pill ? html`<span class="pill ${pill.tone}">${pill.text}</span>` : ""}
         </span>
         <span class="provider">${row.provider ?? ""}</span>
-        ${this._consumptionLine(a)}
+        ${a.utility === "internet" ? this._internetLine(a) : this._consumptionLine(a)}
       </span>
       <span class="cost">
         <span class="cost-value">${cost.value}</span>
@@ -764,8 +792,9 @@ class BillPulseCard extends LitElement {
     const b = a.last_bill;
     const bill = b && isNum(b.amount) ? `${MONEY.format(b.amount)} €` : DASH;
     const due = b && (b.status === "unpaid" || b.status === "overdue") ? formatDay(b.due_date) : null;
+    const fee = a.contract?.fixed_fee_monthly;
     return [
-      [label, consumption],
+      a.utility === "internet" ? ["CANONE", isNum(fee) ? `${MONEY.format(fee)} €/mese` : DASH] : [label, consumption],
       ["ULTIMA FATTURA", bill],
       due ? ["SCADENZA", due] : ["STATO", STATUS_TEXT[b?.status] ?? DASH],
     ];
@@ -784,7 +813,8 @@ class BillPulseCard extends LitElement {
       facts.push([priceLabel, "Variabile"]);
       if (isNum(k.price_spread)) facts.push(["Spread", priceText(k.price_spread, unit)]);
     }
-    if (isNum(k.fixed_fee_monthly)) facts.push(["Quota fissa", `${MONEY.format(k.fixed_fee_monthly)} €/mese`]);
+    // For internet lines the fixed fee is the CANONE tile already.
+    if (isNum(k.fixed_fee_monthly) && a.utility !== "internet") facts.push(["Quota fissa", `${MONEY.format(k.fixed_fee_monthly)} €/mese`]);
     if (isNum(k.monthly_installment)) facts.push(["Rata mensile", `${MONEY.format(k.monthly_installment)} €`]);
     if (isNum(k.annual_cap)) facts.push(["Tetto annuo", `${CAP.format(k.annual_cap)} ${unit ?? ""}`.trim()]);
     const end = parseIso(k.end_date);
@@ -807,6 +837,14 @@ class BillPulseCard extends LitElement {
   _bandsTitle(c) {
     const p = parseIso(c.period);
     return p && p.day === null ? `FASCE · ${MONTHS_LONG[p.month - 1].toUpperCase()} ${p.year}` : "FASCE";
+  }
+
+  /** [label, value] rows of the PROSSIMA FATTURA section, or null unless next_bill gives the amount. */
+  _nextBill(a) {
+    const n = a.next_bill;
+    if (!n || !isNum(n.amount)) return null;
+    const day = formatDay(n.date);
+    return [["Importo", `${MONEY.format(n.amount)} €`], ...(day ? [["Data", day]] : [])];
   }
 
   /** { text, warn } for the "last update" line of one data block. */
@@ -832,7 +870,11 @@ class BillPulseCard extends LitElement {
     const a = row.attrs;
     const facts = this._facts(a);
     const bands = this._bands(a.consumption);
+    const next = this._nextBill(a);
     const blocks = a.blocks;
+    // Internet lines have no consumption block (unsupported): its line is hidden, not "Non fornito".
+    // Energy keeps 'Non fornito' (no real energy provider reports unsupported today); internet hides it per spec.
+    const shown = BLOCKS.filter(([key]) => !(a.utility === "internet" && blocks?.[key]?.status === "unsupported"));
     return html`<div class="panel" id="bp-panel-${n}">
       <div class="kpis">
         ${this._kpis(a).map(
@@ -854,6 +896,14 @@ class BillPulseCard extends LitElement {
             </ul>
           </div>`
         : ""}
+      ${next
+        ? html`<div class="next-bill">
+            <h3 class="section-title">PROSSIMA FATTURA</h3>
+            <ul class="next-list">
+              ${next.map(([l, v]) => html`<li class="next-item"><span class="fact-label">${l}</span><span class="fact-value">${v}</span></li>`)}
+            </ul>
+          </div>`
+        : ""}
       ${facts.length
         ? html`<ul class="facts">
             ${facts.map(([l, v]) => html`<li class="fact"><span class="fact-label">${l}</span><span class="fact-value">${v}</span></li>`)}
@@ -863,7 +913,7 @@ class BillPulseCard extends LitElement {
         ? html`<div>
             <h3 class="section-title">ULTIMO AGGIORNAMENTO</h3>
             <ul class="updates">
-              ${BLOCKS.map(([key, label]) => {
+              ${shown.map(([key, label]) => {
                 const u = this._blockUpdate(blocks[key]);
                 return html`<li class="update"><span class="update-label">${label}</span><span class="update-value ${u.warn ? "warn" : ""}">${u.text}</span></li>`;
               })}
@@ -940,7 +990,7 @@ if (!window.customCards.some((c) => c.type === "bill-pulse-card")) {
   window.customCards.push({
     type: "bill-pulse-card",
     name: "Bill Pulse Card",
-    description: "Forniture di luce e gas di casa.",
+    description: "Forniture di luce, gas e internet di casa.",
     preview: true,
   });
 }

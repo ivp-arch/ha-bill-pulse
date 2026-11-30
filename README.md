@@ -1,8 +1,8 @@
 # Bill Pulse
 
-Home Assistant integration that automatically reads electricity and gas data from Italian energy providers' customer areas: last consumption, contract (offer, price, installment) and last bill.
+Home Assistant integration that automatically reads electricity, gas and internet data from Italian providers' customer areas: last consumption, contract (offer, price or monthly fee, installment), last bill and, for internet, the next bill.
 
-Supported providers in this version: **NeN**, **Octopus Energy Italy** and **Eni Plenitude**.
+Supported providers in this version: **NeN**, **Octopus Energy Italy**, **Eni Plenitude** and **Dimensione** (internet).
 
 > **Unofficial APIs.** Providers do not publish customer APIs: this integration uses the same calls as their web customer areas, which can change without notice and stop working.
 
@@ -11,20 +11,21 @@ Supported providers in this version: **NeN**, **Octopus Energy Italy** and **Eni
 1. Copy `custom_components/bill_pulse` into the `custom_components` folder of your Home Assistant configuration.
 2. Restart Home Assistant.
 3. Settings → Devices & services → Add integration → **Bill Pulse**.
-4. Choose the provider and enter your customer-area credentials.
+4. Choose the provider and enter your customer-area credentials (Dimensione also asks for the one-time code it sends you).
 
-The folder includes `www/`, which holds the dashboard card: copy the whole `custom_components/bill_pulse` folder, not only the Python files. After updating the integration, reload the browser emptying its cache (hard reload) so the new card is loaded. To check the version, open the browser console and look for `BILL-PULSE-CARD 0.4.0`.
+The folder includes `www/`, which holds the dashboard card: copy the whole `custom_components/bill_pulse` folder, not only the Python files. After updating the integration, reload the browser emptying its cache (hard reload) so the new card is loaded. To check the version, open the browser console and look for `BILL-PULSE-CARD 0.5.0`.
 
 Requires Home Assistant 2026.10 or later.
 
 ## What it creates
 
-One device per supply (electricity or gas) on the account, with:
+One device per supply (electricity, gas or internet line) on the account, with:
 
 - **Summary**: state (`ok`, `partial`, `unavailable`, `auth_required`, `closed`) and all data as attributes, in the format described in [`docs/attributes-contract.md`](docs/attributes-contract.md). This is the sensor the card reads.
 - **Last consumption**, **Unit price**, **Monthly installment**, **Last bill**: created only when the provider gives the value.
+- **Monthly fee** (internet lines only): the monthly fee of the line.
 
-Consumption, contract and bill are updated independently (NeN, Octopus and Plenitude: every 6 hours): if one fails, the others stay current and the failed block keeps its last valid value. The integration options let you hide supplies you don't care about.
+Consumption, contract and bill are updated independently (NeN, Octopus and Plenitude: every 6 hours; Dimensione: every hour, which also keeps its portal session alive): if one fails, the others stay current and the failed block keeps its last valid value. The integration options let you hide supplies you don't care about.
 
 If the provider rejects the credentials, Home Assistant asks you to enter the password again.
 
@@ -35,7 +36,7 @@ The integration bundles a Lovelace card, `custom:bill-pulse-card`, and registers
 ![Bill Pulse card, light theme](docs/screenshot-light.png)
 ![Bill Pulse card, dark theme](docs/screenshot-dark.png)
 
-The card shows one row per supply: last consumption, the price (or the monthly instalment) and the bill status. Tapping a row opens the detail (last day or month, with the kWh and share of each time band F1, F2 and F3 for electricity when the provider gives them, last bill, due date, contract facts, when each block was last updated) and a button to open the entity. Closed supplies appear at the bottom, greyed out, and open the same detail, and a supply whose credentials expired shows a message asking to sign in again. The card only presents what the integration provides (see [`docs/attributes-contract.md`](docs/attributes-contract.md)); it inherits the Home Assistant theme. Its interface is in Italian.
+The card shows one row per supply: last consumption, the price (or the monthly instalment or fee) and the bill status. Internet lines are teal, have no consumption line and show a next bill section (amount and date) in the detail. Tapping a row opens the detail (last day or month, with the kWh and share of each time band F1, F2 and F3 for electricity when the provider gives them, last bill, due date, contract facts, when each block was last updated) and a button to open the entity. Closed supplies appear at the bottom, greyed out, and open the same detail, and a supply whose credentials expired shows a message asking to sign in again. The card only presents what the integration provides (see [`docs/attributes-contract.md`](docs/attributes-contract.md)); it inherits the Home Assistant theme. Its interface is in Italian.
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -72,10 +73,17 @@ Reads the NeN customer area with your username and password. The password is sto
 - **Credentials**: email and password are asked only when you add the account and when the session ends. The sign-in gives a Gigya session of about 30 days: only the email, the session token and the Gigya device cookies the session is tied to are kept, never the password. When the session expires, Home Assistant asks you for the password again.
 - **Data source**: the Eni Plenitude web customer area, an unofficial portal with no published API. The sign-in is the most fragile part: if the portal changes it, the integration may stop working until it is updated. The protocol follows [ha-plenitude](https://github.com/paoloaq/ha-plenitude) by paoloaq (MIT license, see `NOTICE`).
 
+### Dimensione
+
+- **What it reads**: your internet lines (fixed lines only), with the offer name, the monthly fee, the last bill with its status (paid, unpaid or overdue) and the next bill (amount and date). Internet has no consumption: that block is not provided. Router and PPPoE credentials, tax code, IBAN, address, holder name and the other personal data the portal returns are never read or stored.
+- **Login and session**: the portal asks for a one-time code (OTP) sent to you, so adding the account asks for email, password and then the code. The same happens when Home Assistant asks you to sign in again. The portal session lasts 2 hours and there is no "remember me": the hourly update keeps it alive, but if Home Assistant cannot reach the portal for more than about 2 hours (an outage, a long restart), the session ends and Home Assistant asks for the password and a new code.
+- **What is stored**: only the email, the two portal session cookies and the time of the sign-in. Neither the password nor the code is ever kept: the password is held in memory only while you complete the form.
+- **Data source**: the Dimensione web customer area (`area-clienti.dimensione.com`), an unofficial portal with no published API. The pages can change without notice and stop the integration until it is updated.
+
 ## Personal data
 
-- Credentials are stored in the Home Assistant configuration and therefore **in backups too**. Each provider decides what is kept: NeN stores the password, Octopus Energy Italy only the email and a refresh token, Eni Plenitude only the email, the session token and the Gigya device cookies.
-- Address, POD/PDR, contract and invoice numbers never appear in entity attributes, logs or diagnostics.
+- Credentials are stored in the Home Assistant configuration and therefore **in backups too**. Each provider decides what is kept: NeN stores the password, Octopus Energy Italy only the email and a refresh token, Eni Plenitude only the email, the session token and the Gigya device cookies, Dimensione only the email, the two session cookies and the sign-in time (never the password or the one-time code).
+- Address, POD/PDR, contract and invoice numbers, and (Dimensione) router and PPPoE credentials, tax code and IBAN never appear in entity attributes, logs or diagnostics.
 
 ## Development
 

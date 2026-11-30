@@ -48,6 +48,7 @@
         "issue_date": "2026-01-15",
         "status": "paid"
       },
+      "next_bill": null,
       "provider": "nen",
       "provider_name": "NeN",
       "supply_index": 1,
@@ -91,6 +92,7 @@
         "issue_date": "2026-10-15",
         "status": "paid"
       },
+      "next_bill": null,
       "provider": "nen",
       "provider_name": "NeN",
       "supply_index": 2,
@@ -144,6 +146,7 @@
         "issue_date": "2026-11-15",
         "status": "unpaid"
       },
+      "next_bill": null,
       "provider": "nen",
       "provider_name": "NeN",
       "supply_index": 1,
@@ -183,6 +186,7 @@
       },
       "contract_version": 1,
       "last_bill": null,
+      "next_bill": null,
       "provider": "nen",
       "provider_name": "NeN",
       "supply_index": 1,
@@ -222,6 +226,7 @@
       },
       "contract_version": 1,
       "last_bill": null,
+      "next_bill": null,
       "provider": "nen",
       "provider_name": "NeN",
       "supply_index": 1,

@@ -3,11 +3,11 @@
 import json
 
 import pytest
-from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.bill_pulse.const import DOMAIN
 
+from .helpers import entity_id, unique_ids
 from .nen_helpers import NEN_FIXTURE_SECRETS, install_fake_cognito, mock_backend, rejected
 
 NEN_DATA = {"provider": "nen", "username": "test@example.com", "password": "pw"}
@@ -28,14 +28,6 @@ async def nen_closed_entry(hass, aioclient_mock, monkeypatch):
     return await setup_nen(hass, aioclient_mock, monkeypatch)
 
 
-def unique_ids(hass, entry):
-    return sorted(e.unique_id for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id))
-
-
-def entity_id(hass, unique_id):
-    return er.async_get(hass).async_get_entity_id("sensor", DOMAIN, unique_id)
-
-
 def summary_states(hass, entry):
     return [hass.states.get(entity_id(hass, u)) for u in unique_ids(hass, entry) if u.endswith("_summary")]
 
@@ -48,11 +40,48 @@ async def test_closed_account_creates_closed_summaries(hass, nen_closed_entry):
     assert all(s.attributes["contract_version"] == 1 for s in states)
 
 
-async def test_no_pii_in_any_attribute_or_state(hass, nen_closed_entry):
-    for st in hass.states.async_all("sensor"):
-        dumped = json.dumps({"state": st.state, "attrs": dict(st.attributes)}, default=str)
-        for secret in NEN_FIXTURE_SECRETS:
+async def test_no_pii_in_any_attribute_or_state(hass, nen_closed_entry, aioclient_mock):
+    from .dimensione_helpers import DIMENSIONE_FIXTURE_SECRETS
+    from .test_provider_dimensione import _setup_entry
+
+    await _setup_entry(hass, aioclient_mock)  # Dimensione next to NeN: both are checked below
+    states = hass.states.async_all("sensor")
+    assert any("dimensione" in s.entity_id for s in states)
+    for st in states:
+        dumped = json.dumps({"state": st.state, "attrs": dict(st.attributes), "id": st.entity_id}, default=str)
+        for secret in (*NEN_FIXTURE_SECRETS, *DIMENSIONE_FIXTURE_SECRETS):
             assert secret not in dumped, (st.entity_id, secret)
+
+
+async def test_internet_value_sensors(hass, aioclient_mock):
+    from .test_provider_dimensione import _setup_entry
+
+    entry = await _setup_entry(hass, aioclient_mock)
+    ids = unique_ids(hass, entry)
+    suffixes = sorted(u.split("internet-70001_")[1] for u in ids)
+    assert suffixes == ["last_bill_amount", "monthly_fee", "summary"]
+    fee = hass.states.get(entity_id(hass, "dimensione_4400017_internet-70001_monthly_fee"))
+    assert float(fee.state) == 26.9 and fee.attributes["unit_of_measurement"] == "€"
+    assert hass.states.get(entity_id(hass, "dimensione_4400017_internet-70001_last_bill_amount")) is not None
+
+
+async def test_energy_supplies_get_no_internet_sensor(hass, nen_closed_entry, octopus_entry):
+    for entry in (nen_closed_entry, octopus_entry):
+        assert not any(u.endswith("_monthly_fee") for u in unique_ids(hass, entry))
+
+
+async def test_energy_entity_ids_unchanged(hass, nen_closed_entry):
+    assert unique_ids(hass, nen_closed_entry) == [
+        "nen_test@example.com_sub-ee-1_last_consumption",
+        "nen_test@example.com_sub-ee-1_monthly_installment",
+        "nen_test@example.com_sub-ee-1_summary",
+        "nen_test@example.com_sub-ee-1_unit_price",
+        "nen_test@example.com_sub-ga-1_last_bill_amount",
+        "nen_test@example.com_sub-ga-1_last_consumption",
+        "nen_test@example.com_sub-ga-1_monthly_installment",
+        "nen_test@example.com_sub-ga-1_summary",
+        "nen_test@example.com_sub-ga-1_unit_price",
+    ]
 
 
 async def test_value_sensors(hass, nen_closed_entry):

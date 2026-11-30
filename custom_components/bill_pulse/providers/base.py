@@ -21,6 +21,14 @@ class ProviderAuthError(ProviderError):
     """The provider rejected the credentials; they will not work until the user acts."""
 
 
+class OtpRejected(ProviderError):
+    """The provider refused the one-time code; a new login is needed for another code."""
+
+
+class OtpExpired(ProviderError):
+    """The one-time code step is over (code or login session expired); start the login again."""
+
+
 class BlockNotSupported(Exception):
     """The provider does not offer this block (consumption, contract or bill)."""
 
@@ -39,6 +47,9 @@ class Provider(ABC):
     # True: the provider keeps a login in cookies and needs a client session
     # (cookie jar) of its own instead of the one Home Assistant shares.
     OWN_SESSION: ClassVar[bool] = False
+    # True: the login needs a one-time code; the config flow calls
+    # async_start_login, asks for the code, then async_complete_login.
+    OTP: ClassVar[bool] = False
 
     def __init__(self, session: aiohttp.ClientSession, credentials: dict[str, str]) -> None:
         self._session = session
@@ -54,6 +65,14 @@ class Provider(ABC):
     @abstractmethod
     async def async_validate(self) -> str:
         """Log in and return a stable account id (used for the entry unique_id)."""
+
+    async def async_start_login(self) -> None:
+        """Start a login that sends a one-time code to the user (OTP providers only)."""
+        raise NotImplementedError
+
+    async def async_complete_login(self, code: str) -> str:
+        """Finish the login with the one-time code and return the account id, as async_validate."""
+        raise NotImplementedError
 
     @abstractmethod
     async def async_list_supplies(self) -> list[Supply]:

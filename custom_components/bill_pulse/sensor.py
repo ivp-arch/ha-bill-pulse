@@ -24,16 +24,18 @@ SUMMARY_STATES = ["ok", "partial", "unavailable", "auth_required", "closed"]
 _DEFAULT_UNIT = {Utility.ELECTRICITY: "kWh", Utility.GAS: "m³"}
 
 
-def _unit(snap: SupplySnapshot) -> str:
+def _unit(snap: SupplySnapshot) -> str | None:
     data = snap.consumption.data
-    return data.unit if data is not None else _DEFAULT_UNIT[snap.supply.utility]
+    # Only called for energy supplies (internet has no consumption sensors); the
+    # default keeps their unit known before any reading.
+    return data.unit if data is not None else _DEFAULT_UNIT.get(snap.supply.utility)
 
 
-def _price_unit(snap: SupplySnapshot) -> str:
+def _price_unit(snap: SupplySnapshot) -> str | None:
     # The contract may price a different unit than the meter reads (Smc vs m³).
     contract = snap.contract.data
     unit = contract.unit if contract is not None and contract.unit else _unit(snap)
-    return f"€/{unit}"
+    return f"€/{unit}" if unit else None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -43,7 +45,11 @@ class ValueDescription(SensorEntityDescription):
     block: str
     value_fn: Callable[[Any], float | None]
     unit_fn: Callable[[SupplySnapshot], str | None]
+    # Utilities that get this sensor; None means all of them.
+    utilities: frozenset[Utility] | None = None
 
+
+_ENERGY = frozenset({Utility.ELECTRICITY, Utility.GAS})
 
 VALUE_SENSORS: tuple[ValueDescription, ...] = (
     ValueDescription(
@@ -52,6 +58,7 @@ VALUE_SENSORS: tuple[ValueDescription, ...] = (
         block="consumption",
         value_fn=lambda d: d.value,
         unit_fn=_unit,
+        utilities=_ENERGY,
     ),
     ValueDescription(
         key="unit_price",
@@ -59,6 +66,16 @@ VALUE_SENSORS: tuple[ValueDescription, ...] = (
         block="contract",
         value_fn=lambda d: d.unit_price,
         unit_fn=_price_unit,
+        utilities=_ENERGY,
+    ),
+    ValueDescription(
+        key="monthly_fee",
+        translation_key="monthly_fee",
+        device_class=SensorDeviceClass.MONETARY,
+        block="contract",
+        value_fn=lambda d: d.fixed_fee_monthly,
+        unit_fn=lambda s: "€",
+        utilities=frozenset({Utility.INTERNET}),
     ),
     ValueDescription(
         key="monthly_installment",
@@ -67,6 +84,7 @@ VALUE_SENSORS: tuple[ValueDescription, ...] = (
         block="contract",
         value_fn=lambda d: d.monthly_installment,
         unit_fn=lambda s: "€",
+        utilities=_ENERGY,
     ),
     ValueDescription(
         key="last_bill_amount",
@@ -90,6 +108,8 @@ async def async_setup_entry(
     for key, snap in (coordinator.data or {}).items():
         entities.append(SummarySensor(coordinator, key))
         for description in VALUE_SENSORS:
+            if description.utilities is not None and snap.supply.utility not in description.utilities:
+                continue
             block = snap.blocks()[description.block]
             # A failed block may recover later: create its sensors now (unknown
             # until data arrive). A block that answered without the field: skip.

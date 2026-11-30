@@ -50,6 +50,7 @@
       },
       "contract_version": 1,
       "last_bill": null,
+      "next_bill": null,
       "provider": "plenitude",
       "provider_name": "Eni Plenitude",
       "supply_index": 1,

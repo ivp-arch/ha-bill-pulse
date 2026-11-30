@@ -11,6 +11,7 @@ from typing import Any
 class Utility(StrEnum):
     ELECTRICITY = "electricity"
     GAS = "gas"
+    INTERNET = "internet"
 
 
 class SupplyStatus(StrEnum):
@@ -84,12 +85,21 @@ class Contract:
 
 
 @dataclass(frozen=True)
+class NextBill:
+    """The provider's forecast of the next bill."""
+
+    amount: float | None
+    date: date | None
+
+
+@dataclass(frozen=True)
 class Bill:
     amount: float | None
     currency: str
     issue_date: date | None
     due_date: date | None
     status: BillStatus
+    next: NextBill | None = None
 
 
 @dataclass(frozen=True)
