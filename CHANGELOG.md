@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.0 (unreleased)
+## 0.6.0 (2026-11-30)
 
 - NeN no longer stores the password. `entry.data` holds the email
   (`username`), the Cognito refresh token (`refresh_token`) and the time of the
@@ -18,7 +18,7 @@
 - A rotated refresh token is saved through `on_credentials_update`; the update
   listener recognises it as its own change, so it does not reload the entry.
 
-## 0.5.0 (unreleased)
+## 0.5.0 (2026-11-30)
 
 - Dimensione provider and the new `internet` utility: one supply per fixed
   internet line, with the offer name, the monthly fee (`contract.fixed_fee_monthly`),
@@ -46,7 +46,7 @@
   (amount and date) and no consumption line; its description now mentions
   internet.
 
-## 0.4.0 (unreleased)
+## 0.4.0 (2026-11-29)
 
 - Eni Plenitude provider: supplies, current offer (name, fixed or variable,
   end date; the customer area does not show the price) and monthly
@@ -68,7 +68,7 @@
 - The card shows the time bands of electricity consumption in the detail, from
   `tou_share`, as whole percentages.
 
-## 0.3.0 (unreleased)
+## 0.3.0 (2026-11-29)
 
 - Octopus Energy Italy provider: supplies, last consumption (daily electricity,
   monthly gas, as the difference of the two latest meter readings), current
