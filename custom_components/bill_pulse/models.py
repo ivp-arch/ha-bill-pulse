@@ -71,6 +71,20 @@ class Consumption:
 
 
 @dataclass(frozen=True)
+class Reading:
+    """Consumption of one final period, at the time it happened.
+
+    `start` is aware; a monthly value starts at local midnight of the month's
+    first day. `value` should be finite and >= 0: invalid values are dropped
+    when building statistics, never imported.
+    """
+
+    start: datetime
+    value: float
+    granularity: Granularity
+
+
+@dataclass(frozen=True)
 class Contract:
     offer_name: str | None
     unit_price: float | None

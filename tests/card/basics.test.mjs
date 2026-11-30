@@ -49,7 +49,7 @@ test("getStubConfig returns an empty config and getCardSize a number", async () 
 test("the card logs its name and version once", async () => {
   const { logs, close } = await openCard({}, {});
   try {
-    const hits = logs.filter((l) => l.includes("BILL-PULSE-CARD") && l.includes("0.6.0"));
+    const hits = logs.filter((l) => l.includes("BILL-PULSE-CARD") && l.includes("0.7.0"));
     assert.equal(hits.length, 1);
   } finally {
     await close();

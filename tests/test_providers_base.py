@@ -42,3 +42,9 @@ def test_default_stored_credentials_are_a_copy_of_the_credentials():
     assert provider.stored_credentials() == creds
     assert provider.stored_credentials() is not creds
     assert provider.on_credentials_update is None
+
+
+def test_price_readable_by_default():
+    from .conftest import FakeProvider
+
+    assert FakeProvider(None, {}).price_readable(None) is True

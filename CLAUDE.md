@@ -83,6 +83,8 @@ anonymous fixtures in `tests/fixtures/plenitude/`) and Dimensione
 | `custom_components/bill_pulse/models.py` | Provider-independent dataclasses, standard library only |
 | `custom_components/bill_pulse/contract.py` | Pure functions building the attribute contract |
 | `custom_components/bill_pulse/coordinator.py` | One coordinator per account; fetches blocks independently |
+| `custom_components/bill_pulse/statistics.py` | Energy dashboard external statistics: pure row building plus the importer (price rules, Store, recorder continuity) |
+| `custom_components/bill_pulse/brand/` | Integration icon (`icon.png`, `icon@2x.png`), served by Home Assistant |
 | `custom_components/bill_pulse/sensor.py` | Summary sensor + value sensors per supply |
 | `custom_components/bill_pulse/config_flow.py` | Provider choice, credentials, reauth, options |
 | `custom_components/bill_pulse/diagnostics.py` | Redacted diagnostics |
@@ -119,6 +121,7 @@ anonymous fixtures in `tests/fixtures/plenitude/`) and Dimensione
 - **Blocks are independent.** Consumption, contract and bill are fetched
   separately; an update fails only if every supported block of every *active*
   supply fails.
+- **Statistics**: only final periods, imported once, appended (never rewritten); errors never fail the update.
 - **Credentials** live in `entry.data` and therefore in HA backups. Each provider
   decides what is stored (`stored_credentials()`); never store a password the
   provider does not need.
@@ -149,7 +152,8 @@ anonymous fixtures in `tests/fixtures/plenitude/`) and Dimensione
    `stored_credentials()` returns only the email and what the session needs
    (Dimensione: the two session cookies and the sign-in time). When the session
    is refused, raise `ProviderAuthError`: reauth asks for the password and a new code.
-8. Add any new credential field labels to `strings.json` and both translations.
+8. Optionally implement `async_fetch_history(supply, after)` to feed the Energy dashboard statistics: return `Reading`s of final periods after `after` (default raises `BlockNotSupported`); bound the requests per update. If the contract can be read while its price cannot, return the contract with `unit_price=None` and override `price_readable(supply)` to return `False` for that supply in the current update (default `True`): otherwise the importer takes `None` as a removed price and stops the cost.
+9. Add any new credential field labels to `strings.json` and both translations.
 
 ## Conventions
 

@@ -13,8 +13,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import time
 from datetime import date, datetime, timedelta
+from datetime import time as dt_time
 from typing import Any
 
 import aiohttp
@@ -26,10 +28,12 @@ from ..models import (
     Consumption,
     Contract,
     Granularity,
+    Reading,
     Supply,
     SupplyStatus,
     Utility,
 )
+from .arera_bands import ROME
 from .base import AuthField, Provider, ProviderAuthError, ProviderError
 
 _LOGGER = logging.getLogger(__name__)
@@ -93,6 +97,35 @@ def parse_number(value: Any) -> float | None:
     return None
 
 
+def _day(label: Any) -> date | None:
+    """Parse a g2 period label ("2025-11-29"); anything else is None."""
+    if not isinstance(label, str) or len(label) != 10:
+        return None
+    try:
+        return date.fromisoformat(label)
+    except ValueError:
+        return None
+
+
+def _final(value: Any) -> float | None:
+    """A history value we may import: finite and >= 0, else None."""
+    number = parse_number(value)
+    return number if number is not None and math.isfinite(number) and number >= 0 else None
+
+
+def _unique(points: list[tuple[date, float | None]]) -> list[tuple[date, float]]:
+    """One value per date, sorted: same-date points count only if all are valid
+    and equal (like Octopus' grouping); otherwise that date is dropped."""
+    grouped: dict[date, set[float | None]] = {}
+    for day, value in points:
+        grouped.setdefault(day, set()).add(value)
+    return [
+        (day, next(iter(values)))
+        for day, values in sorted(grouped.items())
+        if len(values) == 1 and None not in values
+    ]
+
+
 def _parse_date(value: Any) -> date | None:
     if not isinstance(value, str) or not value:
         return None
@@ -121,6 +154,10 @@ class NenProvider(Provider):
         # Per-update caches, reset by async_list_supplies.
         self._bills: dict[str, list[dict]] = {}
         self._consumption_raw: dict[str, dict] = {}
+        # Whether /profile/details failed at the last supply list (prices unknown).
+        self._profile_failed = False
+        # Supply keys whose price read failed in this update.
+        self._price_unread: set[str] = set()
 
     def stored_credentials(self) -> dict[str, str]:
         stored = {"username": self._username}
@@ -251,6 +288,8 @@ class NenProvider(Provider):
         self._consumption_raw.clear()
         homes = await self._get("/profile/home-contexts")
         opp_codes: dict[str, str] = {}
+        self._profile_failed = False
+        self._price_unread.clear()
         try:
             profile = await self._get("/profile/details")
             for sub in profile.get("subscriptions", []) or []:
@@ -259,6 +298,7 @@ class NenProvider(Provider):
         except ProviderAuthError:
             raise
         except ProviderError:
+            self._profile_failed = True
             _LOGGER.warning("NeN: profile details unavailable, unit prices will be missing")
 
         supplies: list[Supply] = []
@@ -289,8 +329,10 @@ class NenProvider(Provider):
                 )
         return supplies
 
-    async def async_fetch_consumption(self, supply: Supply) -> Consumption:
-        unit = _UNIT[supply.utility]
+    async def _global_consumptions(self, supply: Supply) -> Any:
+        """The consumption response of this update (read once, then cached)."""
+        if supply.key in self._consumption_raw:
+            return self._consumption_raw[supply.key]
         supply_id = supply.private_ref.get("supply_id")
         if not supply_id:
             raise ProviderError("supply without supplyId")
@@ -300,7 +342,13 @@ class NenProvider(Provider):
             params={"supplyId": supply_id, "origin": "web"},
         )
         self._consumption_raw[supply.key] = raw or {}
-        consumptions = (raw or {}).get("consumptions") or {}
+        return self._consumption_raw[supply.key]
+
+    async def async_fetch_consumption(self, supply: Supply) -> Consumption:
+        unit = _UNIT[supply.utility]
+        self._consumption_raw.pop(supply.key, None)  # always read fresh for the block
+        raw = await self._global_consumptions(supply)
+        consumptions = raw.get("consumptions") or {}
 
         for entry in reversed((consumptions.get("g2") or {}).get("data") or []):
             if entry.get("isMissing") or entry.get("isPartial"):
@@ -322,6 +370,56 @@ class NenProvider(Provider):
 
         return Consumption(None, unit, None, Granularity.MONTH)
 
+    async def async_fetch_history(self, supply: Supply, after: datetime | None) -> list[Reading]:
+        """Final consumption after `after`, oldest first, from the response the
+        consumption block already read in this update (else one request).
+
+        Electricity: g2 days neither missing nor partial, before today (Rome),
+        at local midnight. Gas: closed months with a real (not estimated)
+        reading, at local midnight of the 1st. Same-date duplicates count once
+        when equal and are dropped when they differ.
+        """
+        raw = await self._global_consumptions(supply)
+        if not isinstance(raw, dict):
+            raise ProviderError("unexpected consumption response")
+        consumptions = raw.get("consumptions")
+        if not isinstance(consumptions, dict):
+            return []
+        today = dt_util.now().astimezone(ROME).date()
+        points: list[tuple[date, float | None]] = []
+        if supply.utility is Utility.ELECTRICITY:
+            granularity = Granularity.DAY
+            g2 = consumptions.get("g2")
+            entries = g2.get("data") if isinstance(g2, dict) else None
+            labelled = False
+            for entry in entries if isinstance(entries, list) else []:
+                if not isinstance(entry, dict) or (day := _day(entry.get("period"))) is None:
+                    continue
+                labelled = True
+                if day >= today:
+                    continue
+                final = not entry.get("isMissing") and not entry.get("isPartial")
+                points.append((day, _final(entry.get("value")) if final else None))
+            if entries and isinstance(entries, list) and not labelled:
+                _LOGGER.debug("NeN: daily consumption labels not readable, no electricity history")
+        else:
+            granularity = Granularity.MONTH
+            closed = today.replace(day=1)  # months starting before this one are closed
+            entries = consumptions.get("pastMonths")
+            for entry in entries if isinstance(entries, list) else []:
+                period = _month_period(entry.get("period")) if isinstance(entry, dict) else None
+                if period is None or (month := date.fromisoformat(f"{period}-01")) >= closed:
+                    continue
+                points.append((month, _final(entry.get("realConsumption"))))
+        readings = (
+            Reading(datetime.combine(day, dt_time.min, ROME), value, granularity)
+            for day, value in _unique(points)
+        )
+        return [r for r in readings if after is None or r.start > after]
+
+    def price_readable(self, supply: Supply) -> bool:
+        return supply.key not in self._price_unread
+
     async def async_fetch_contract(self, supply: Supply) -> Contract:
         data = await self._get(
             f"/subscriptions/contract/{supply.key}", raw_auth=True, params={"origin": "Web"}
@@ -330,18 +428,27 @@ class NenProvider(Provider):
         discount = parse_number(data.get("subscriptionDiscount")) or 0.0
         installment = None if gross is None else round(gross + discount, 2)
 
+        # A price that cannot be read keeps the rest of the contract fresh with
+        # unit_price=None; price_readable() tells it apart from a removed price.
         unit_price = None
         opp_code = supply.private_ref.get("opp_code")
+        if not opp_code and self._profile_failed:
+            self._price_unread.add(supply.key)
         if opp_code:
             try:
                 detail = await self._get(
                     "/miaproxy-auth/users/subscription-detail",
                     params={"code": opp_code, "subscriptionId": supply.key},
                 )
+            except ProviderAuthError:
+                raise
+            except ProviderError:
+                self._price_unread.add(supply.key)
+                _LOGGER.debug("NeN: unit price unavailable for %s", supply.label)
+            else:
+                self._price_unread.discard(supply.key)
                 version = (detail or {}).get("productVersion") or {}
                 unit_price = parse_number(version.get("consumptionPrice") or version.get("price"))
-            except ProviderError:
-                _LOGGER.debug("NeN: unit price unavailable for %s", supply.label)
 
         annual = (self._consumption_raw.get(supply.key) or {}).get("annualConsumptions") or {}
         # NeN sends 0 when the offer has no annual cap (gas).

@@ -16,9 +16,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import re
 import time
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -31,6 +32,7 @@ from ..models import (
     Consumption,
     Contract,
     Granularity,
+    Reading,
     Supply,
     SupplyStatus,
     Utility,
@@ -100,10 +102,11 @@ query BillPulseSupplyPoints($accountNumber: String!) {
 
 # Cumulative meter readings: the consumption is the difference of the last two.
 ELECTRICITY_MEASUREMENTS_QUERY = """
-query BillPulseElectricityMeasurements($propertyId: ID!, $pod: String!, $startOn: Date, $last: Int) {
+query BillPulseElectricityMeasurements($propertyId: ID!, $pod: String!, $startOn: Date, $first: Int, $last: Int) {
   property(id: $propertyId) {
     measurements(
       startOn: $startOn
+      first: $first
       last: $last
       utilityFilters: [
         {
@@ -238,6 +241,11 @@ _CONTRACT_QUERY = {Utility.ELECTRICITY: ELECTRICITY_CONTRACT_QUERY, Utility.GAS:
 # whatever time zone Home Assistant uses.
 _ROME = ZoneInfo("Europe/Rome")
 _READINGS_DAYS = 400
+# History: one request per call. Gas readings are about monthly (13 cover the
+# 400 days, newest first); electricity measurements are daily and are read
+# oldest first, one page from the window start, which `after` moves forward.
+_GAS_HISTORY_READINGS = 13
+_ELECTRICITY_HISTORY_PAGE = 100
 # (utility, list field, code field) in a property.
 _POINTS = (
     (Utility.ELECTRICITY, "electricitySupplyPoints", "pod"),
@@ -301,6 +309,33 @@ def _difference(earlier: Any, latest: Any) -> float | None:
     if a is None or b is None or b < a:
         return None
     return round(b - a, 3)
+
+
+def _interval(earlier: Any, latest: Any) -> float | None:
+    """Like _difference, for history: also None for non-finite or negative readings."""
+    a, b = parse_number(earlier), parse_number(latest)
+    if a is None or b is None or not (math.isfinite(a) and math.isfinite(b)) or a < 0:
+        return None
+    return _difference(a, b)
+
+
+def _grouped(points: list[tuple[datetime, Any, bool]]) -> list[tuple[datetime, Any, bool]]:
+    """One point per start, in order: several readings at the same start count
+    as one real reading only if all are real with the same value, otherwise as
+    an estimate (both intervals around it are dropped). Points are sorted by start.
+    """
+    grouped: list[tuple[datetime, Any, bool]] = []
+    i = 0
+    while i < len(points):
+        j = i
+        while j < len(points) and points[j][0] == points[i][0]:
+            j += 1
+        group = points[i:j]
+        values = {parse_number(value) for _, value, _ in group}
+        real = all(actual for _, _, actual in group) and len(values) == 1 and None not in values
+        grouped.append((points[i][0], group[0][1] if real else None, real))
+        i = j
+    return grouped
 
 
 def _edges(connection: Any) -> list[dict]:
@@ -527,6 +562,83 @@ class OctopusProvider(Provider):
                     estimated=any(n.get("readingType") != "ACTUAL" for n in (earlier, latest)),
                 )
         return Consumption(None, "m³", None, Granularity.MONTH)
+
+    def _history_since(self, after: datetime | None) -> str:
+        """First date to ask: the readings window, narrowed to the day before `after`.
+
+        The day before, whether the API bound is inclusive or not, so the
+        reading opening the first interval after `after` is always returned.
+        """
+        since = dt_util.now().date() - timedelta(days=_READINGS_DAYS)
+        if after is not None:
+            since = max(since, after.astimezone(_ROME).date() - timedelta(days=1))
+        return since.isoformat()
+
+    async def async_fetch_history(self, supply: Supply, after: datetime | None) -> list[Reading]:
+        """Consumption between consecutive cumulative readings, oldest first.
+
+        One Reading per interval at the hour of its earlier reading. Gas readings
+        are dates (taken during that day, usually the last of the month), so a
+        gas interval starts at local midnight of the day after the earlier
+        reading: the 1st of the consumed month. An interval touching an estimated, dirty
+        or reset reading is dropped: the importer only appends, so it stays a
+        gap rather than being replaced later by a different interval.
+
+        Limit: a replaced meter shows only as a reading lower than the previous
+        one (the readings do not say which meter they come from), so the
+        consumption between the last reading of the old meter and the first of
+        the new one is lost; a new meter reading higher than the old one would
+        not be noticed at all.
+        """
+        ref = supply.private_ref
+        since = self._history_since(after)
+        if supply.utility is Utility.ELECTRICITY:
+            data = await self._query(
+                ELECTRICITY_MEASUREMENTS_QUERY,
+                {"propertyId": ref.get("property_id"), "pod": ref.get("pod"), "startOn": since,
+                 "first": _ELECTRICITY_HISTORY_PAGE},
+            )
+            points = sorted(
+                (
+                    (at.astimezone(UTC).replace(minute=0, second=0, microsecond=0), n.get("value"), True)
+                    for n in _edges((data.get("property") or {}).get("measurements"))
+                    if (at := _parse_datetime(n.get("readAt"))) is not None
+                ),
+                key=lambda point: point[0],
+            )
+            granularity = Granularity.DAY
+        else:
+            data = await self._query(
+                GAS_READINGS_QUERY,
+                {"accountNumber": ref.get("account_number"), "pdr": ref.get("pdr"), "dateFrom": since,
+                 "first": _GAS_HISTORY_READINGS},
+            )
+            nodes = _edges(data.get("gasMeterReadings"))
+            if len(nodes) == _GAS_HISTORY_READINGS:
+                _LOGGER.debug(
+                    "Octopus: gas history answer is full (%d readings), older readings not asked", len(nodes)
+                )
+            points = sorted(
+                (
+                    (datetime.combine(day + timedelta(days=1), datetime.min.time(), _ROME),
+                     n.get("consumptionValue"),
+                     n.get("readingType") == "ACTUAL")
+                    for n in nodes
+                    if (day := _parse_date(n.get("readingDate"))) is not None
+                ),
+                key=lambda point: point[0],
+            )
+            granularity = Granularity.MONTH
+
+        points = _grouped(points)
+        readings: list[Reading] = []
+        for (start, earlier, real_earlier), (_, latest, real_latest) in zip(points, points[1:]):
+            if not (real_earlier and real_latest) or (after is not None and start <= after):
+                continue
+            value = _interval(earlier, latest)
+            if value is not None:
+                readings.append(Reading(start, value, granularity))
+        return readings
 
     async def async_fetch_contract(self, supply: Supply) -> Contract:
         ref = supply.private_ref

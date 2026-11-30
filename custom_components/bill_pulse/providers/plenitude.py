@@ -17,7 +17,7 @@ from typing import Any
 import aiohttp
 from homeassistant.util import dt as dt_util
 
-from ..models import Bill, BillStatus, Consumption, Contract, Granularity, Supply, SupplyStatus, Utility
+from ..models import Bill, BillStatus, Consumption, Contract, Granularity, Reading, Supply, SupplyStatus, Utility
 from .arera_bands import BANDS, ROME, split_by_band
 from .base import AuthField, Provider, ProviderAuthError, ProviderError
 from .nen import parse_number
@@ -42,6 +42,14 @@ _DAY_REQUESTS = 3  # at a time, as the web app was measured to tolerate
 # day that never adds up (e.g. a clock-change day with 24 values) is final.
 _SETTLE = timedelta(days=7)
 _MISMATCH = 0.01  # bands vs month total, beyond which a debug line is written
+# History for the statistics: only final days (at least this old), at most
+# this far back, and at most this many day views per call.
+_FINAL_AFTER = timedelta(days=3)
+_HISTORY_MONTHS = 13
+_HISTORY_DAYS = 31
+# An empty batch is passed over only if it ends this long before the last
+# final day (data this late is not coming) and came back empty twice.
+_HISTORY_LATE = timedelta(days=31)
 
 
 def _utc_iso(moment: datetime) -> str:
@@ -147,6 +155,34 @@ def _day_hours(data: Any, day: date) -> list[tuple[datetime, float]] | None:
     return hours
 
 
+def _day_readings(data: Any, day: date) -> list[Reading]:
+    """Hourly readings of a day view for the statistics.
+
+    As _day_hours, each value is placed by its position from local midnight,
+    so a day whose count is not its length (23, 24 or 25) cannot be placed and
+    gives nothing. When the count matches, the positions hold: an invalid value
+    (null, negative, not finite) drops that hour only.
+    """
+    start = _midnight(day).astimezone(UTC)
+    length = (_midnight(day + timedelta(days=1)).astimezone(UTC) - start) // timedelta(hours=1)
+    entries = _day_total_list(data)
+    if len(entries) != length:
+        return []
+    readings = []
+    for index, entry in enumerate(entries):
+        value = _number(entry.get("consumption")) if isinstance(entry, dict) else None
+        if value is not None and value >= 0:
+            readings.append(Reading(start + timedelta(hours=index), value, Granularity.HOUR))
+    return readings
+
+
+def _months_before(day: date, months: int) -> date:
+    """The same day `months` earlier (the last day of that month if shorter)."""
+    year, month = divmod(day.year * 12 + day.month - 1 - months, 12)
+    month += 1
+    return date(year, month, min(day.day, _last_day(year, month).day))
+
+
 def _text(value: Any) -> str | None:
     if value is None or isinstance(value, bool):
         return None
@@ -182,6 +218,12 @@ class PlenitudeProvider(Provider):
         # Complete months do not change: (supply key, "YYYY-MM") -> Consumption.
         self._months: dict[tuple[str, str], Consumption] = {}
         self._day_slots = asyncio.Semaphore(_DAY_REQUESTS)
+        # History, in memory only: first day to ask after an old batch that
+        # had no data at all (e.g. before the supply started), so the backfill
+        # moves on; and the first day of the last empty batch, to pass a batch
+        # over only when it comes back empty twice.
+        self._history_from: dict[str, date] = {}
+        self._history_empty: dict[str, date] = {}
 
     def stored_credentials(self) -> dict[str, Any]:
         stored: dict[str, Any] = {"email": self._email}
@@ -399,6 +441,84 @@ class PlenitudeProvider(Provider):
         if supply.utility is Utility.GAS:
             return await self._gas(supply)
         return await self._electricity(supply)
+
+    async def _history_day(self, supply: Supply, day: date) -> list[Reading]:
+        async with self._day_slots:
+            data = await self._consumptions(supply, _day_period(day), _VIEW_DAY)
+        return _day_readings(data, day)
+
+    def _history_start(self, supply: Supply, today: date) -> date:
+        """The oldest day history may cover: supply start, at most 13 months back."""
+        floor = _months_before(today, _HISTORY_MONTHS)
+        start = _parse_date(supply.private_ref.get("offer_start"))
+        return max(floor, start) if start else floor
+
+    async def _electricity_history(self, supply: Supply, after: datetime | None) -> list[Reading]:
+        """Hourly readings of final days, oldest first, at most 31 days per call.
+
+        A day whose hours cannot be placed is skipped, and an invalid hour is
+        dropped: since the importer only appends, either stays a gap for good.
+        A failed request fails the call (no day is skipped over). The day of
+        `after` is asked again until its last hour is written.
+        """
+        today = dt_util.now().astimezone(ROME).date()
+        first = max(self._history_start(supply, today), self._history_from.get(supply.key, date.min))
+        if after is not None:
+            first = max(first, (after + timedelta(hours=1)).astimezone(ROME).date())
+        last = today - _FINAL_AFTER
+        days = [first + timedelta(days=i) for i in range(min((last - first).days + 1, _HISTORY_DAYS))]
+        if not days:
+            return []
+        results = await asyncio.gather(*(self._history_day(supply, day) for day in days), return_exceptions=True)
+        failures = [r for r in results if isinstance(r, BaseException)]
+        if failures:
+            raise next((f for f in failures if isinstance(f, ProviderAuthError)), failures[0])
+        readings = [reading for day in results for reading in day]
+        if readings or days[-1] >= last - _HISTORY_LATE:
+            self._history_empty.pop(supply.key, None)
+        elif self._history_empty.get(supply.key) == first:
+            self._history_from[supply.key] = days[-1] + timedelta(days=1)
+            del self._history_empty[supply.key]
+        else:
+            self._history_empty[supply.key] = first
+        return readings
+
+    async def _gas_history(self, supply: Supply, after: datetime | None) -> list[Reading]:
+        """Closed months with a reading (> 0) after `after`, at local midnight of the 1st, oldest first."""
+        today = dt_util.now().astimezone(ROME).date()
+        first = self._history_start(supply, today).replace(day=1)
+        if after is not None:
+            local = after.astimezone(ROME).date()
+            first = max(first, _last_day(local.year, local.month) + timedelta(days=1))
+        closed = today.replace(day=1)  # months starting before this one are closed
+        readings: list[Reading] = []
+        # One year view per year with a month to read: at most two (13 months).
+        for year in range(first.year, closed.year + 1):
+            if first >= closed or date(year, 1, 1) >= closed:
+                break
+            data = await self._consumptions(supply, _year_period(year), _VIEW_YEAR)
+            entries = data.get("additionalData") if isinstance(data, dict) else None
+            months: dict[date, float] = {}
+            for entry in entries or []:
+                if not isinstance(entry, dict):
+                    continue
+                start, value = entry.get("startTime"), _number(entry.get("consumption"))
+                if isinstance(start, bool) or not isinstance(start, (int, float)) or start <= 0:
+                    continue
+                try:
+                    local = datetime.fromtimestamp(start, ROME).date()
+                except (OverflowError, OSError, ValueError):
+                    continue
+                month = local.replace(day=1)
+                if local.year == year and first <= month < closed and value is not None and value > 0:
+                    months[month] = value
+            readings.extend(Reading(_midnight(m), value, Granularity.MONTH) for m, value in sorted(months.items()))
+        return readings
+
+    async def async_fetch_history(self, supply: Supply, after: datetime | None) -> list[Reading]:
+        if supply.utility is Utility.GAS:
+            return await self._gas_history(supply, after)
+        return await self._electricity_history(supply, after)
 
     async def async_fetch_contract(self, supply: Supply) -> Contract:
         # The offer comes with the supply list, read at every update: no request.

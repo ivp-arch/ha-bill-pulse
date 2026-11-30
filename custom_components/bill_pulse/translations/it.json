@@ -59,7 +59,11 @@
       "init": {
         "title": "Forniture",
         "data": {
-          "excluded_supplies": "Forniture da nascondere"
+          "excluded_supplies": "Forniture da nascondere",
+          "energy_price": "Prezzo energia luce (€/kWh)"
+        },
+        "data_description": {
+          "energy_price": "Facoltativo. Il prezzo della sola energia, senza quote fisse, oneri e IVA: serve per la stima del costo nella dashboard Energia."
         }
       }
     },

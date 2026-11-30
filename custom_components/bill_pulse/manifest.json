@@ -1,7 +1,7 @@
 {
   "domain": "bill_pulse",
   "name": "Bill Pulse",
-  "after_dependencies": ["frontend", "lovelace"],
+  "after_dependencies": ["frontend", "lovelace", "recorder"],
   "codeowners": ["@ivp-arch"],
   "config_flow": true,
   "dependencies": ["http"],
@@ -10,5 +10,5 @@
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/ivp-arch/ha-bill-pulse/issues",
   "requirements": ["pycognito>=2024.5.1"],
-  "version": "0.6.0"
+  "version": "0.7.0"
 }

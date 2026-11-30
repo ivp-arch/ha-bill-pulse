@@ -16,6 +16,7 @@ from .frontend import (
     async_setup_card_resource,
 )
 from .providers import PROVIDERS
+from .statistics import StatisticsImporter, async_remove_store
 
 type BillPulseConfigEntry = ConfigEntry[BillPulseCoordinator]
 
@@ -61,6 +62,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: BillPulseConfigEntry) ->
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_entry_updated))
+
+    # Energy statistics after each successful update, in the background: their
+    # errors never fail the update nor start a reauth.
+    importer = StatisticsImporter(hass, entry)
+
+    @callback
+    def _import_statistics() -> None:
+        if coordinator.last_update_success:
+            importer.async_schedule(coordinator)
+
+    entry.async_on_unload(coordinator.async_add_listener(_import_statistics))
+    _import_statistics()
     return True
 
 
@@ -70,6 +83,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: BillPulseConfigEntry) -
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: BillPulseConfigEntry) -> None:
-    """Remove the card resource with the last account."""
+    """Forget the entry's statistics prices; remove the card resource with the last account."""
+    await async_remove_store(hass, entry.entry_id)
     if not hass.config_entries.async_entries(DOMAIN):
         await async_remove_card_resource(hass)

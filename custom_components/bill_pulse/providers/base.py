@@ -5,12 +5,12 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from collections.abc import Callable
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import ClassVar
 
 import aiohttp
 
-from ..models import Bill, Consumption, Contract, Supply
+from ..models import Bill, Consumption, Contract, Reading, Supply
 
 
 class ProviderError(Exception):
@@ -86,3 +86,15 @@ class Provider(ABC):
 
     @abstractmethod
     async def async_fetch_bill(self, supply: Supply) -> Bill: ...
+
+    async def async_fetch_history(self, supply: Supply, after: datetime | None) -> list[Reading]:
+        """Return final consumption readings after `after` (None: from the start), for statistics."""
+        raise BlockNotSupported
+
+    def price_readable(self, supply: Supply) -> bool:
+        """False when this update's contract could not read the supply's price.
+
+        The contract then carries unit_price=None although a price may exist;
+        the statistics importer must not take that as a removed price.
+        """
+        return True

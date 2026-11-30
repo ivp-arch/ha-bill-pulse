@@ -10,6 +10,9 @@ from homeassistant.config_entries import SOURCE_REAUTH, ConfigFlow, ConfigFlowRe
 from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_create_clientsession, async_get_clientsession
 from homeassistant.helpers.selector import (
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
     SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
@@ -19,7 +22,7 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 
-from .const import CONF_EXCLUDED, CONF_PROVIDER, DOMAIN
+from .const import CONF_ENERGY_PRICE, CONF_EXCLUDED, CONF_PROVIDER, DOMAIN
 from .providers import PROVIDERS
 from .providers.base import AuthField, OtpExpired, OtpRejected, Provider, ProviderAuthError, ProviderError
 
@@ -236,26 +239,34 @@ class BillPulseConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class BillPulseOptionsFlow(OptionsFlow):
-    """Choose which supplies to hide."""
+    """Choose which supplies to hide; Plenitude: the electricity energy price."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         coordinator = getattr(self.config_entry, "runtime_data", None)
         if coordinator is None:
             return self.async_abort(reason="not_loaded")
+        # Plenitude does not show the price in its customer area: the user may enter it.
+        with_price = self.config_entry.data[CONF_PROVIDER] == "plenitude"
         if user_input is not None:
             # Return the complete options: async_create_entry replaces them.
-            return self.async_create_entry(
-                data={**self.config_entry.options, CONF_EXCLUDED: user_input.get(CONF_EXCLUDED, [])}
-            )
+            data = {**self.config_entry.options, CONF_EXCLUDED: user_input.get(CONF_EXCLUDED, [])}
+            if with_price:
+                data.pop(CONF_ENERGY_PRICE, None)
+                if user_input.get(CONF_ENERGY_PRICE) is not None:
+                    data[CONF_ENERGY_PRICE] = user_input[CONF_ENERGY_PRICE]
+            return self.async_create_entry(data=data)
         options = [SelectOptionDict(value=s.key, label=s.label) for s in coordinator.supplies]
         current = self.config_entry.options.get(CONF_EXCLUDED, [])
+        fields: dict[Any, Any] = {
+            vol.Optional(CONF_EXCLUDED, default=current): SelectSelector(
+                SelectSelectorConfig(options=options, multiple=True, mode=SelectSelectorMode.LIST)
+            )
+        }
+        if with_price:
+            fields[vol.Optional(CONF_ENERGY_PRICE)] = NumberSelector(
+                NumberSelectorConfig(min=0, max=5, step="any", mode=NumberSelectorMode.BOX)
+            )
         return self.async_show_form(
             step_id="init",
-            data_schema=vol.Schema(
-                {
-                    vol.Optional(CONF_EXCLUDED, default=current): SelectSelector(
-                        SelectSelectorConfig(options=options, multiple=True, mode=SelectSelectorMode.LIST)
-                    )
-                }
-            ),
+            data_schema=self.add_suggested_values_to_schema(vol.Schema(fields), self.config_entry.options),
         )

@@ -1,0 +1,112 @@
+{
+  "data": {
+    "gasMeterReadings": {
+      "edges": [
+        {
+          "node": {
+            "readingDate": "2026-10-31",
+            "readingType": "ACTUAL",
+            "readingSource": "DISTRIBUTOR_FLOW_FILE",
+            "consumptionValue": "70.000000000000000"
+          }
+        },
+        {
+          "node": {
+            "readingDate": "2026-09-30",
+            "readingType": "ACTUAL",
+            "readingSource": "DISTRIBUTOR_FLOW_FILE",
+            "consumptionValue": "52.500000000000000"
+          }
+        },
+        {
+          "node": {
+            "readingDate": "2026-08-31",
+            "readingType": "ACTUAL",
+            "readingSource": "DISTRIBUTOR_FLOW_FILE",
+            "consumptionValue": "44.000000000000000"
+          }
+        },
+        {
+          "node": {
+            "readingDate": "2026-07-31",
+            "readingType": "ACTUAL",
+            "readingSource": "DISTRIBUTOR_FLOW_FILE",
+            "consumptionValue": "38.000000000000000"
+          }
+        },
+        {
+          "node": {
+            "readingDate": "2026-06-30",
+            "readingType": "ACTUAL",
+            "readingSource": "DISTRIBUTOR_FLOW_FILE",
+            "consumptionValue": "32.000000000000000"
+          }
+        },
+        {
+          "node": {
+            "readingDate": "2026-05-31",
+            "readingType": "ACTUAL",
+            "readingSource": "DISTRIBUTOR_FLOW_FILE",
+            "consumptionValue": "25.000000000000000"
+          }
+        },
+        {
+          "node": {
+            "readingDate": "2026-04-30",
+            "readingType": "ACTUAL",
+            "readingSource": "DISTRIBUTOR_FLOW_FILE",
+            "consumptionValue": "10.000000000000000"
+          }
+        },
+        {
+          "node": {
+            "readingDate": "2026-03-31",
+            "readingType": "ACTUAL",
+            "readingSource": "DISTRIBUTOR_FLOW_FILE",
+            "consumptionValue": "690.000000000000000"
+          }
+        },
+        {
+          "node": {
+            "readingDate": "2026-02-28",
+            "readingType": "ACTUAL",
+            "readingSource": "DISTRIBUTOR_FLOW_FILE",
+            "consumptionValue": "655.000000000000000"
+          }
+        },
+        {
+          "node": {
+            "readingDate": "2026-01-31",
+            "readingType": "ACTUAL",
+            "readingSource": "DISTRIBUTOR_FLOW_FILE",
+            "consumptionValue": "610.000000000000000"
+          }
+        },
+        {
+          "node": {
+            "readingDate": "2025-12-31",
+            "readingType": "ESTIMATED",
+            "readingSource": "DISTRIBUTOR_FLOW_FILE",
+            "consumptionValue": "560.000000000000000"
+          }
+        },
+        {
+          "node": {
+            "readingDate": "2025-11-30",
+            "readingType": "ACTUAL",
+            "readingSource": "DISTRIBUTOR_FLOW_FILE",
+            "consumptionValue": "520.000000000000000"
+          }
+        },
+        {
+          "node": {
+            "readingDate": "2025-10-31",
+            "readingType": "ACTUAL",
+            "readingSource": "DISTRIBUTOR_FLOW_FILE",
+            "consumptionValue": "500.000000000000000"
+          }
+        }
+      ]
+    }
+  }
+}

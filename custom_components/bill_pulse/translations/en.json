@@ -59,7 +59,11 @@
       "init": {
         "title": "Supplies",
         "data": {
-          "excluded_supplies": "Supplies to hide"
+          "excluded_supplies": "Supplies to hide",
+          "energy_price": "Electricity energy price (€/kWh)"
+        },
+        "data_description": {
+          "energy_price": "Optional. The price of the energy only, without fixed fees, charges and VAT: used for the cost estimate in the Energy dashboard."
         }
       }
     },

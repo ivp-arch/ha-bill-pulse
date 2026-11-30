@@ -13,7 +13,7 @@ Supported providers in this version: **NeN**, **Octopus Energy Italy**, **Eni Pl
 3. Settings → Devices & services → Add integration → **Bill Pulse**.
 4. Choose the provider and enter your customer-area credentials (Dimensione also asks for the one-time code it sends you).
 
-The folder includes `www/`, which holds the dashboard card: copy the whole `custom_components/bill_pulse` folder, not only the Python files. After updating the integration, reload the browser emptying its cache (hard reload) so the new card is loaded. To check the version, open the browser console and look for `BILL-PULSE-CARD 0.6.0`.
+The folder includes `www/`, which holds the dashboard card: copy the whole `custom_components/bill_pulse` folder, not only the Python files. After updating the integration, reload the browser emptying its cache (hard reload) so the new card is loaded. To check the version, open the browser console and look for `BILL-PULSE-CARD 0.7.0`.
 
 Requires Home Assistant 2026.10 or later.
 
@@ -24,6 +24,8 @@ One device per supply (electricity, gas or internet line) on the account, with:
 - **Summary**: state (`ok`, `partial`, `unavailable`, `auth_required`, `closed`) and all data as attributes, in the format described in [`docs/attributes-contract.md`](docs/attributes-contract.md). This is the sensor the card reads.
 - **Last consumption**, **Unit price**, **Monthly installment**, **Last bill**: created only when the provider gives the value.
 - **Monthly fee** (internet lines only): the monthly fee of the line.
+
+Electricity and gas also write statistics for the [Energy dashboard](#energy-dashboard).
 
 Consumption, contract and bill are updated independently (NeN, Octopus and Plenitude: every 6 hours; Dimensione: every hour, which also keeps its portal session alive): if one fails, the others stay current and the failed block keeps its last valid value. The integration options let you hide supplies you don't care about.
 
@@ -54,6 +56,50 @@ entities:
 ```
 
 The visual editor offers the same options. A **Summary** sensor that Home Assistant reports as unavailable (for example after a restart while the provider is down or the credentials were rejected) is shown as "Non disponibile", after the active supplies and not counted among them; this applies both to automatic discovery and to sensors listed in `entities`.
+
+## Energy dashboard
+
+Bill Pulse writes **external statistics** that you can add to Home Assistant's Energy dashboard. For every electricity or gas supply that has history it imports:
+
+- a consumption statistic (kWh for electricity, m³ for gas), written with the time the consumption happened, not the time Bill Pulse read it (portals publish data days or a month late);
+- an energy cost statistic: consumption × energy price, **energy only** (no fixed fees, system charges or VAT). It is an estimate, not the bill: the bills stay in the card and in the "Last bill" sensors.
+
+Statistic names are "<Provider> <Luce/Gas> – consumi" and "<Provider> <Luce/Gas> – costo energia (stima)" (for example "Eni Plenitude Luce – consumi"). Internet has no statistics.
+
+**Adding them to the dashboard**: in the Energy dashboard settings, add an electricity grid consumption or gas source and pick the Bill Pulse consumption statistic of the supply; for costs choose the option that uses an entity tracking the total costs (Italian UI of Home Assistant 2026.11: "Utilizza un'entità che tenga traccia dei costi totali") and pick the "– costo energia (stima)" statistic of the same supply. Leave energy export, gas flow rate and power sensors empty. The price-entity and fixed-price options are disabled for external statistics, which is why Bill Pulse writes the cost itself. Tried on Home Assistant 2026.11.0; the wording may differ in other versions.
+
+### Prices
+
+- Octopus and NeN: the contract price (Octopus gas €/Smc is used as €/m³).
+- Eni Plenitude electricity: the portal does not show the price, so enter it in the options of the Bill Pulse entry, in €/kWh, up to 5. Without it only the consumption is imported.
+- Eni Plenitude gas never gets a cost: the contract has no price and the option is for electricity only.
+- The first price a supply ever gets also costs the history already imported. A later price change applies from then on; the cost already written keeps the price of its time. Clearing the Plenitude price stops the cost (the rows already written stay).
+
+### What is imported, and when
+
+Only final periods are imported, once, and appended: written periods are never re-read or rewritten, so the sums never jump backwards. Hours missing from a day stay missing (nothing is estimated), and estimated provider values are not imported where the provider marks them.
+
+- **Eni Plenitude electricity**: hourly values of days at least 3 days old (the portal publishes about 2 days late). The history is backfilled from the start of the offer's validity, at most 13 months back, in batches of at most 31 days per supply per update (every 6 hours), so a first start does not send hundreds of requests. **Plenitude gas**: closed months.
+- **Octopus gas**: the interval between two actual readings, written at local midnight of the day after the earlier reading (readings are taken at month end, so the 1st of the consumed month). **Octopus electricity**: daily values, 100 measurements per update.
+- **NeN electricity**: daily values (2G meters only). **NeN gas**: closed real months.
+- Monthly and interval values are written as one value at the start of the period, so they appear on the first day in day views and are exact in month and year views. They are not spread over the days.
+- Gas read in Smc (standard cubic metres) is written as m³, as the Energy dashboard does not accept Smc.
+
+### Known limits
+
+- Plenitude electricity history starts at the offer validity start; a month that shows 0 in the Plenitude gas year view means "not read" and is not told apart from a real reading, and real and estimated gas readings are not told apart either.
+- Octopus electricity: a page of 100 measurements without any valid interval stalls the backfill. A self-reading and a distributor reading on the same day leave a gap, and an estimated reading in the middle of the series leaves a permanent gap.
+- NeN electricity with monthly values only (1G meters) has no history. NeN corrections of already imported periods are never imported.
+- If the contract price cannot be read, an active supply that should have a cost waits for a later update (its statistics are postponed, nothing is lost) and a closed one is imported without cost; while the price stays unreadable, the history of an active supply stays postponed. NeN keeps the other contract fields up to date meanwhile.
+- The "skipped" state of Plenitude history is kept only in memory, so after a restart the portal is asked again.
+
+### Keeping and deleting
+
+Statistics are kept when a supply is excluded in the options or the entry is removed (they are your history): the integration never removes them. An excluded supply continues from its last row if included again.
+
+### Icon
+
+The integration icon is in `custom_components/bill_pulse/brand/`.
 
 ## Providers
 

@@ -68,7 +68,7 @@ def test_card_registers_its_element_only_once():
 
 def test_manifest_declares_frontend_dependencies():
     assert MANIFEST["dependencies"] == ["http"]
-    assert MANIFEST["after_dependencies"] == ["frontend", "lovelace"]
+    assert MANIFEST["after_dependencies"] == ["frontend", "lovelace", "recorder"]
 
 
 async def test_resource_created_once_in_storage_mode(hass, registered_fake):

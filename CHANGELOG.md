@@ -1,5 +1,47 @@
 # Changelog
 
+## 0.7.0 (2026-11-30)
+
+- Energy dashboard statistics. Per electricity or gas supply with history, two
+  external statistics: consumption (kWh or m³) written with the time it
+  happened, and "energy cost (estimate)" = consumption x energy price, energy
+  only (no fixed fees, charges or VAT; not the bill). Names: "<Provider>
+  <Luce/Gas> – consumi" and "<Provider> <Luce/Gas> – costo energia (stima)".
+  In the Energy dashboard settings, pick the consumption statistic as the
+  source and the cost statistic as the source of its total costs (the exact
+  wording depends on the Home Assistant version). Bill Pulse writes the cost
+  itself because the dashboard only applies a price entity to entity sources.
+- Prices: the contract price (Octopus gas EUR/Smc used as EUR/m³; NeN) or, for
+  Plenitude electricity, a new option "Prezzo energia luce" (EUR/kWh, max 5).
+  The first price ever also costs the history already imported; later changes
+  apply from then on; clearing the option stops the cost. Plenitude gas has no
+  cost (no contract price; the option is for electricity only).
+- History: only final periods, imported once and appended. Plenitude:
+  electricity days at least 3 days old (hourly), backfilled up to 13 months
+  from the offer validity start, at most 31 days per supply per 6-hour update; gas closed
+  months. Octopus: gas intervals between two actual readings (written at local
+  midnight of the day after the earlier reading); electricity daily, 100 measurements per update.
+  NeN: electricity daily (2G meters only), gas closed real months. Monthly and
+  interval values appear on the first day in day views; Smc is written as m³.
+- History never imports estimated provider values where the provider marks
+  them.
+- New provider methods `async_fetch_history(supply, after)` (optional) and
+  `price_readable(supply)` (default true; NeN returns false when this update's
+  price read failed, so its contract stays fresh with no price and the importer
+  postpones an active supply instead of stopping the cost), and the `Reading`
+  model. Import errors are logged without values and never fail the update.
+- Statistics are kept when a supply is excluded or the entry is removed; the
+  integration never removes them. The per-supply price used is kept in a small
+  Store, removed with the entry.
+- Known limits: Octopus electricity backfill stalls on a page of 100 without a
+  valid interval, a same-day self-reading and distributor reading leaves a gap,
+  an estimated reading in the middle leaves a permanent gap; NeN 1G electricity
+  has no history and NeN corrections are not imported; a Plenitude gas month
+  with 0 is taken as not read and real and estimated readings are not told
+  apart; while a price cannot be read, the history of an active supply that
+  should have a cost is postponed and a closed one is imported without cost.
+- Integration icon (`brand/icon.png`, `icon@2x.png`).
+
 ## 0.6.0 (2026-11-30)
 
 - NeN no longer stores the password. `entry.data` holds the email
