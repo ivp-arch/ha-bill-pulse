@@ -29,6 +29,7 @@
         "unit": "m\u00b3",
         "value": 10.0
       },
+      "consumption_to_date": null,
       "contract": {
         "annual_cap": null,
         "end_date": null,

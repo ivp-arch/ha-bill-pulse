@@ -27,6 +27,7 @@ State: `ok` | `partial` | `unavailable` | `auth_required` | `closed`.
 | `supply_label` | string | English, e.g. `"NeN Electricity"`; `" 2"`, `" 3"` suffix for more supplies of the same utility. The device name shown in HA is translated; the card localizes from `utility` |
 | `supply_status` | `"active"` \| `"closed"` | |
 | `consumption` | object \| null | see below; null when never fetched or unsupported |
+| `consumption_to_date` | object \| null | the month in progress so far, see below; null when the provider does not give it |
 | `contract` | object \| null | see below |
 | `last_bill` | object \| null | see below |
 | `next_bill` | object \| null | see below; null when the provider gives no forecast or the bill block has no data yet; on a bill block error it keeps the last success |
@@ -44,6 +45,15 @@ from `tou`; electricity only).
 `period` follows `granularity`: `"YYYY-MM-DDTHH:MM"` for `"hour"`, `"YYYY-MM-DD"` for `"day"`, `"YYYY-MM"` for `"month"`. It is
 `null` when the provider gives no period or its label cannot be parsed; `value`
 is kept in that case.
+
+`consumption_to_date`: `value` (number), `unit` (`"kWh"`), `period`
+(`"YYYY-MM"`, the current month), `through` (ISO date: the last day the
+provider has published). `value` is the sum of the published days of the month
+(a day the provider has not published is left out, nothing is estimated); the
+last one or two days may still grow at the next update. Null when the month has
+no published day yet, when the read fails (the closed month in `consumption`
+is kept), and for every provider but Eni Plenitude electricity. Part of the
+consumption block: on a consumption block error it keeps the last success.
 
 `contract`: `offer_name`, `unit_price` (EUR per unit), `fixed_fee_monthly`
 (EUR; for `internet` lines it is the monthly fee of the line), `monthly_installment` (EUR, fixed-installment offers only),

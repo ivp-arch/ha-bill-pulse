@@ -29,6 +29,7 @@
         "unit": "m\u00b3",
         "value": 12.21
       },
+      "consumption_to_date": null,
       "contract": {
         "annual_cap": null,
         "end_date": "2026-11-01",
@@ -83,6 +84,7 @@
         "unit": "kWh",
         "value": 6.1
       },
+      "consumption_to_date": null,
       "contract": null,
       "contract_version": 1,
       "last_bill": {
@@ -127,6 +129,7 @@
         "unit": "kWh",
         "value": 7.2
       },
+      "consumption_to_date": null,
       "contract": {
         "annual_cap": null,
         "end_date": "2027-12-01",
@@ -173,6 +176,7 @@
         }
       },
       "consumption": null,
+      "consumption_to_date": null,
       "contract": {
         "annual_cap": null,
         "end_date": null,
@@ -213,6 +217,7 @@
         }
       },
       "consumption": null,
+      "consumption_to_date": null,
       "contract": {
         "annual_cap": null,
         "end_date": "2025-12-01",

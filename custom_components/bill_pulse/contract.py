@@ -34,6 +34,17 @@ def _last_bill(data: Any) -> dict[str, Any] | None:
     return plain
 
 
+def _consumption(data: Any) -> dict[str, Any] | None:
+    plain = _plain(data)
+    if plain is not None:
+        plain.pop("to_date", None)
+    return plain
+
+
+def _to_date(data: Any) -> dict[str, Any] | None:
+    return _plain(getattr(data, "to_date", None))
+
+
 def _next_bill(data: Any) -> dict[str, Any] | None:
     nxt = getattr(data, "next", None)
     if nxt is None:
@@ -69,7 +80,8 @@ def summary_attributes(s: SupplySnapshot) -> dict[str, Any]:
         "supply_index": s.supply.index,
         "supply_label": s.supply.label,
         "supply_status": str(s.supply.status),
-        "consumption": _plain(s.consumption.data),
+        "consumption": _consumption(s.consumption.data),
+        "consumption_to_date": _to_date(s.consumption.data),
         "contract": _plain(s.contract.data),
         "last_bill": _last_bill(s.bill.data),
         "next_bill": _next_bill(s.bill.data),

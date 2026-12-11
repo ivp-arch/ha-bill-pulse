@@ -7,7 +7,7 @@ from datetime import date
 import pytest
 from aiohttp import ClientConnectionError
 
-from custom_components.bill_pulse.models import BillStatus, Consumption, Granularity, Utility
+from custom_components.bill_pulse.models import BillStatus, Consumption, Granularity, MonthToDate, Utility
 from custom_components.bill_pulse.providers.base import ProviderAuthError, ProviderError
 
 from .plenitude_helpers import (
@@ -37,6 +37,110 @@ async def plen(hass, aioclient_mock, freezer):
     return provider, supply, fake
 
 
+# --- electricity: month to date -----------------------------------------------------
+# The fixture's day is 5 December 2026: November is the last complete month,
+# December is the month in progress.
+
+
+async def test_month_to_date_sums_the_published_days(plen):
+    provider, supply, fake = plen
+    fill(fake, 2026, 11)
+    for day in range(1, 4):
+        fake.hourly[date(2026, 12, day)] = [0.5] * 24
+
+    consumption = await provider.async_fetch_consumption(supply)
+
+    assert consumption.period == "2026-11" and consumption.tou is not None
+    assert consumption.to_date == MonthToDate(36.0, "kWh", "2026-12", date(2026, 12, 3))
+
+
+async def test_month_to_date_is_null_before_the_first_day(plen):
+    provider, supply, fake = plen
+    fill(fake, 2026, 11)
+    assert (await provider.async_fetch_consumption(supply)).to_date is None
+
+
+async def test_month_to_date_skips_a_missing_day(plen):
+    provider, supply, fake = plen
+    fill(fake, 2026, 11)
+    for day in (1, 2, 4):
+        fake.hourly[date(2026, 12, day)] = [1.0] * 24
+
+    to_date = (await provider.async_fetch_consumption(supply)).to_date
+
+    assert to_date == MonthToDate(72.0, "kWh", "2026-12", date(2026, 12, 4))
+
+
+async def test_month_to_date_rounds_to_three_decimals(plen):
+    provider, supply, fake = plen
+    fill(fake, 2026, 11)
+    fake.hourly[date(2026, 12, 1)] = [0.1] * 24
+    fake.hourly[date(2026, 12, 2)] = [0.2] * 24
+
+    assert (await provider.async_fetch_consumption(supply)).to_date.value == 7.2
+
+
+async def test_month_to_date_failure_keeps_the_closed_month(plen, caplog):
+    provider, supply, fake = plen
+    fill(fake, 2026, 11)
+    fake.hourly[date(2026, 12, 1)] = [1.0] * 24
+    original = fake._consumptions
+
+    async def failing(body):
+        if body["type"] == "2" and body["startTime"].startswith("2026-12"):
+            raise ClientConnectionError()
+        return await original(body)
+
+    fake._consumptions = failing
+    with caplog.at_level(logging.DEBUG):
+        consumption = await provider.async_fetch_consumption(supply)
+
+    assert consumption.period == "2026-11" and consumption.tou is not None
+    assert consumption.to_date is None
+    assert "3000000001" not in caplog.text and "4000000001" not in caplog.text
+
+
+async def test_month_to_date_session_refused_is_auth_error(plen):
+    provider, supply, fake = plen
+    fill(fake, 2026, 11)
+    original = fake._consumptions
+
+    async def refused(body):
+        if body["type"] == "2" and body["startTime"].startswith("2026-12"):
+            raise ProviderAuthError("refused")
+        return await original(body)
+
+    fake._consumptions = refused
+    with pytest.raises(ProviderAuthError):
+        await provider.async_fetch_consumption(supply)
+
+
+async def test_month_to_date_is_read_again_with_the_month_in_cache(plen):
+    provider, supply, fake = plen
+    fill(fake, 2026, 11)
+    fake.hourly[date(2026, 12, 1)] = [1.0] * 24
+    first = await provider.async_fetch_consumption(supply)
+    fake.hourly[date(2026, 12, 2)] = [1.0] * 24
+    fake.calls.clear()
+
+    second = await provider.async_fetch_consumption(supply)
+
+    assert first.to_date.through == date(2026, 12, 1)
+    assert second.to_date == MonthToDate(48.0, "kWh", "2026-12", date(2026, 12, 2))
+    assert fake.views_asked() == ["2"]  # only the current month; November from the cache
+    assert all(c.to_date is None for c in provider._months.values())
+
+
+async def test_month_to_date_without_a_closed_month(plen):
+    provider, supply, fake = plen
+    fake.hourly[date(2026, 12, 1)] = [1.0] * 24
+
+    consumption = await provider.async_fetch_consumption(supply)
+
+    assert consumption.value is None and consumption.period is None
+    assert consumption.to_date == MonthToDate(24.0, "kWh", "2026-12", date(2026, 12, 1))
+
+
 # --- electricity: month and bands ----------------------------------------------------
 
 
@@ -53,7 +157,7 @@ async def test_last_complete_month_with_bands(plen):
         tou={"F1": 231.0, "F2": 169.0, "F3": 320.0},
         tou_share={"F1": 32.1, "F2": 23.5, "F3": 44.4},
     )
-    assert fake.views_asked() == ["2"] + ["0"] * 30
+    assert fake.views_asked() == ["2"] + ["0"] * 30 + ["2"]  # the closed month, its days, the current month
     assert sorted(fake.day_requests()) == [f"2026-11-{d:02d}" for d in range(1, 31)]
 
 
@@ -86,14 +190,15 @@ async def test_a_complete_month_is_read_once(plen, freezer):
     first = await provider.async_fetch_consumption(supply)
     fake.calls.clear()
 
-    # Same latest month: no request at all.
+    # Same latest month: only the month in progress is read again.
     assert await provider.async_fetch_consumption(supply) == first
-    assert fake.views_asked() == []
+    assert fake.views_asked() == ["2"]  # only the current month
 
     # January: December is not complete yet, November comes from the cache.
+    fake.calls.clear()
     freezer.move_to("2027-01-03 09:00:00+01:00")
     assert await provider.async_fetch_consumption(supply) == first
-    assert fake.views_asked() == ["2"]
+    assert fake.views_asked() == ["2", "2"]  # December (not complete yet), then January in progress
 
 
 async def test_incomplete_month_falls_back_to_the_previous_one(plen):
@@ -116,7 +221,7 @@ async def test_no_complete_month_is_null_consumption(plen):
     fill(fake, 2026, 11, skip=(30,))
 
     assert await provider.async_fetch_consumption(supply) == NO_CONSUMPTION
-    assert fake.views_asked() == ["2", "2"]  # at most two months, no day views
+    assert fake.views_asked() == ["2", "2", "2"]  # at most two months, no day views, then the current month
 
 
 async def test_month_without_data_is_null_consumption(plen):
@@ -247,11 +352,11 @@ async def test_month_without_bands_is_read_again_next_poll(plen):
     fake.calls.clear()
     second = await provider.async_fetch_consumption(supply)
     assert second.tou == {"F1": 231.0, "F2": 169.0, "F3": 320.0}
-    assert fake.views_asked() == ["2"] + ["0"] * 30
+    assert fake.views_asked() == ["2"] + ["0"] * 30 + ["2"]
 
     fake.calls.clear()
     assert await provider.async_fetch_consumption(supply) == second
-    assert fake.views_asked() == []
+    assert fake.views_asked() == ["2"]  # only the current month
 
 
 async def test_old_month_whose_bands_never_add_up_is_cached(plen, freezer):
@@ -265,14 +370,14 @@ async def test_old_month_whose_bands_never_add_up_is_cached(plen, freezer):
     await provider.async_fetch_consumption(supply)
     fake.calls.clear()
     await provider.async_fetch_consumption(supply)
-    assert fake.views_asked() == ["2"] + ["0"] * 30
+    assert fake.views_asked() == ["2"] + ["0"] * 30 + ["2"]
 
     freezer.move_to("2026-12-08 00:30:00+01:00")
     first = await provider.async_fetch_consumption(supply)
     assert first.value == 720.0 and first.tou is None and first.tou_share is None
     fake.calls.clear()
     assert await provider.async_fetch_consumption(supply) == first
-    assert fake.views_asked() == []
+    assert fake.views_asked() == ["2"]  # only the current month
 
 
 async def test_bands_differing_from_the_month_total_are_kept_and_logged(plen, caplog):
@@ -398,6 +503,17 @@ async def test_gas_absurd_month_start_is_ignored(gas, start):
     fake.views[("3", date(2026, 1, 1))] = view
     consumption = await provider.async_fetch_consumption(supply)
     assert (consumption.value, consumption.period) == (31.5, "2026-10")
+
+
+async def test_gas_has_no_month_to_date(gas):
+    provider, supply, fake = gas
+    fake.gas_months = {(2026, 11): 30.0}
+    fake.hourly[date(2026, 12, 1)] = [1.0] * 24
+
+    consumption = await provider.async_fetch_consumption(supply)
+
+    assert consumption.to_date is None
+    assert fake.views_asked() == ["3"]  # the year view only, no month view
 
 
 async def test_gas_without_readings_is_null(gas):

@@ -29,6 +29,7 @@
         "unit": "kWh",
         "value": 4.8
       },
+      "consumption_to_date": null,
       "contract": {
         "annual_cap": null,
         "end_date": "2027-12-01",
@@ -75,6 +76,7 @@
         }
       },
       "consumption": null,
+      "consumption_to_date": null,
       "contract": null,
       "contract_version": 1,
       "last_bill": null,
@@ -117,6 +119,7 @@
         "unit": "kWh",
         "value": 5.0
       },
+      "consumption_to_date": null,
       "contract": {
         "annual_cap": null,
         "end_date": null,

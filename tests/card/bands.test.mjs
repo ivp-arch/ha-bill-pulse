@@ -47,7 +47,7 @@ const bands = (card) =>
         fillRatio: b.querySelector(".band-fill").getBoundingClientRect().width / b.querySelector(".band-bar").getBoundingClientRect().width,
       })),
       text: s.textContent.replace(/\s+/g, " ").trim(),
-      // KPIs first, then bands, then the contract facts (mockup order).
+      // KPIs first, then the month in progress, bands, contract facts (mockup order).
       order: [...el.shadowRoot.querySelector(".panel").children].map((c) => c.className.split(" ")[0]),
     };
   });
@@ -72,7 +72,7 @@ test("bands: title with month and year, three rows with kWh, share and bar width
     for (const [r, share] of b.rows.map((r, i) => [r, [41.9, 31.2, 26.9][i]])) {
       assert.ok(Math.abs(r.fillRatio * 100 - share) < 0.5, `${r.label}: rendered ${r.fillRatio * 100}% vs ${share}%`);
     }
-    assert.deepEqual(b.order.slice(0, 3), ["kpis", "bands", "facts"]);
+    assert.deepEqual(b.order.slice(0, 4), ["kpis", "to-date", "bands", "facts"]);
   });
 });
 

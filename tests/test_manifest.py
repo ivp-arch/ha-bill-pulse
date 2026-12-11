@@ -10,6 +10,6 @@ def test_manifest_keys_and_version():
     assert keys[:2] == ["domain", "name"]
     assert keys[2:] == sorted(keys[2:])
     assert m["domain"] == "bill_pulse"
-    assert m["version"] == "0.7.0"
+    assert m["version"] == "0.8.0"
     assert m["iot_class"] == "cloud_polling"
     assert m["config_flow"] is True

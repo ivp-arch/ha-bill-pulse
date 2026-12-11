@@ -6,7 +6,7 @@ from dataclasses import replace
 from datetime import date
 
 from custom_components.bill_pulse.contract import summary_attributes, summary_state
-from custom_components.bill_pulse.models import Block, BlockStatus, NextBill, Supply, SupplySnapshot, SupplyStatus, Utility
+from custom_components.bill_pulse.models import Block, BlockStatus, MonthToDate, NextBill, Supply, SupplySnapshot, SupplyStatus, Utility
 
 FORBIDDEN = {"address", "pod", "pdr", "number", "email", "holder", "contract_number"}
 
@@ -15,8 +15,8 @@ def test_attributes_shape_and_no_pii(snapshot_ok):
     a = summary_attributes(snapshot_ok)
     assert a["contract_version"] == 1
     assert set(a) == {"contract_version", "utility", "provider", "provider_name",
-                      "supply_index", "supply_label", "supply_status", "consumption", "contract", "last_bill", "next_bill",
-                      "blocks"}
+                      "supply_index", "supply_label", "supply_status", "consumption", "consumption_to_date",
+                      "contract", "last_bill", "next_bill", "blocks"}
     flat = json.dumps(a, default=str)
     assert not any(f'"{k}"' in flat for k in FORBIDDEN)
     assert "IT001E99999999" not in flat and "Via Finta" not in flat
@@ -120,3 +120,22 @@ def test_internet_utility_with_unsupported_consumption_is_ok(snapshot_ok):
     snap = SupplySnapshot(supply, Block(BlockStatus.UNSUPPORTED, None, None), snapshot_ok.contract, snapshot_ok.bill)
     assert summary_attributes(snap)["utility"] == "internet"
     assert summary_state(snap) == "ok"
+
+
+def test_consumption_to_date_is_null_by_default(snapshot_ok):
+    a = summary_attributes(snapshot_ok)
+    assert a["consumption_to_date"] is None
+    assert "to_date" not in a["consumption"]
+
+
+def test_consumption_to_date_is_a_top_level_attribute(snapshot_ok):
+    data = replace(snapshot_ok.consumption.data, to_date=MonthToDate(41.03, "kWh", "2026-12", date(2026, 12, 7)))
+    snap = replace(snapshot_ok, consumption=replace(snapshot_ok.consumption, data=data))
+    a = summary_attributes(snap)
+    assert a["consumption_to_date"] == {"value": 41.03, "unit": "kWh", "period": "2026-12", "through": "2026-12-07"}
+    assert "to_date" not in a["consumption"]
+    json.dumps(a)  # state attributes must stay JSON-serialisable
+
+
+def test_consumption_to_date_is_null_without_consumption(snapshot_partial):
+    assert summary_attributes(snapshot_partial)["consumption_to_date"] is None

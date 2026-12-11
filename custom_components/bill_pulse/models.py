@@ -58,6 +58,16 @@ class Supply:
 
 
 @dataclass(frozen=True)
+class MonthToDate:
+    """Consumption of the month in progress, up to the last day the provider published."""
+
+    value: float
+    unit: str
+    period: str  # "YYYY-MM"
+    through: date
+
+
+@dataclass(frozen=True)
 class Consumption:
     value: float | None
     unit: str
@@ -68,6 +78,8 @@ class Consumption:
     estimated: bool = False
     # Share of each time band over the total, in percent with one decimal.
     tou_share: dict[str, float] | None = None
+    # The month in progress so far (only providers that publish daily values).
+    to_date: MonthToDate | None = None
 
 
 @dataclass(frozen=True)

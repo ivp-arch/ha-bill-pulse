@@ -11,13 +11,25 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
+from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 import aiohttp
 from homeassistant.util import dt as dt_util
 
-from ..models import Bill, BillStatus, Consumption, Contract, Granularity, Reading, Supply, SupplyStatus, Utility
+from ..models import (
+    Bill,
+    BillStatus,
+    Consumption,
+    Contract,
+    Granularity,
+    MonthToDate,
+    Reading,
+    Supply,
+    SupplyStatus,
+    Utility,
+)
 from .arera_bands import BANDS, ROME, split_by_band
 from .base import AuthField, Provider, ProviderAuthError, ProviderError
 from .nen import parse_number
@@ -392,8 +404,27 @@ class PlenitudeProvider(Provider):
                 _LOGGER.debug("Plenitude: %s bands differ from the month total by more than 1%%", period)
         return Consumption(total, "kWh", period, Granularity.MONTH, tou=tou, tou_share=tou_share)
 
+    async def _month_to_date(self, supply: Supply, today: date) -> MonthToDate | None:
+        """Days published so far in the current month; None without any or when the read fails."""
+        try:
+            data = await self._consumptions(supply, _month_period(today.year, today.month), _VIEW_MONTH)
+        except ProviderAuthError:
+            raise
+        except ProviderError:
+            _LOGGER.debug("Plenitude: current month not available")
+            return None
+        days = _month_days(data, today.year, today.month)
+        if not days:
+            return None
+        return MonthToDate(round(sum(days.values()), 3), "kWh", f"{today.year:04d}-{today.month:02d}", max(days))
+
     async def _electricity(self, supply: Supply) -> Consumption:
         today = dt_util.now().astimezone(ROME).date()
+        closed = await self._closed_month(supply, today)
+        return replace(closed, to_date=await self._month_to_date(supply, today))
+
+    async def _closed_month(self, supply: Supply, today: date) -> Consumption:
+        """The last complete month (with bands when its days add up)."""
         year, month = _previous_month(today.year, today.month)
         for _ in range(_MONTHS_TRIED):
             key = (supply.key, f"{year:04d}-{month:02d}")

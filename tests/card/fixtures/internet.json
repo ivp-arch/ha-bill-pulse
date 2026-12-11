@@ -21,6 +21,7 @@
         }
       },
       "consumption": null,
+      "consumption_to_date": null,
       "contract": {
         "annual_cap": null,
         "end_date": null,
@@ -67,6 +68,7 @@
         }
       },
       "consumption": null,
+      "consumption_to_date": null,
       "contract": {
         "annual_cap": null,
         "end_date": null,
@@ -113,6 +115,7 @@
         }
       },
       "consumption": null,
+      "consumption_to_date": null,
       "contract": {
         "annual_cap": null,
         "end_date": "2027-10-15",

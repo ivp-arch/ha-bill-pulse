@@ -23,6 +23,7 @@ from custom_components.bill_pulse.models import (  # noqa: E402
     Consumption,
     Contract,
     Granularity,
+    MonthToDate,
     NextBill,
     Supply,
     SupplySnapshot,
@@ -177,6 +178,7 @@ bands = {
                     Granularity.MONTH,
                     tou={"F1": 104.123, "F2": 77.5, "F3": 67.0},
                     tou_share={"F1": 41.9, "F2": 31.2, "F3": 26.9},
+                    to_date=MonthToDate(41.03, "kWh", "2026-11", date(2026, 11, 7)),
                 )
             ),
             ok(Contract("Fixa Time", None, None, None, None, date(2027, 9, 30), "kWh", price_type="fixed")),

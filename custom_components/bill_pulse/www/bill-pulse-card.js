@@ -5,7 +5,7 @@ const LitElement = Object.getPrototypeOf(customElements.get("ha-panel-lovelace")
 const html = LitElement.prototype.html;
 const css = LitElement.prototype.css;
 
-const CARD_VERSION = "0.7.0";
+const CARD_VERSION = "0.8.0";
 
 const MONTHS_SHORT = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
 const MONTHS_LONG = [
@@ -425,6 +425,24 @@ class BillPulseCard extends LitElement {
     .section-title {
       margin: 0 0 6px;
     }
+    /* Month in progress (mockup "Luce: mese in corso", variant "sezione"). */
+    .to-date-line {
+      margin: 0;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 4px 12px;
+      font-size: 13px;
+    }
+    .to-date-value {
+      font-size: 15px;
+      font-weight: 500;
+      overflow-wrap: anywhere;
+    }
+    .to-date-note {
+      color: var(--bp-muted);
+    }
     /* Time bands, "righe" variant of the mockup: label, thin bar, kWh, share. */
     .band-list {
       list-style: none;
@@ -833,6 +851,20 @@ class BillPulseCard extends LitElement {
     return BANDS.map((k) => [k, `${AMOUNT.format(tou[k])} ${unit}`.trim(), `${SHARE.format(share[k])}%`, Math.min(100, Math.max(0, share[k]))]);
   }
 
+  /** { title, value, note } of the month in progress, or null unless consumption_to_date is complete. */
+  _toDate(a) {
+    const t = a.consumption_to_date;
+    if (!t || typeof t !== "object" || !isNum(t.value)) return null;
+    const p = parseIso(t.period);
+    const d = parseIso(t.through);
+    if (!p || p.day !== null || !d || !d.day) return null;
+    return {
+      title: `${MONTHS_LONG[p.month - 1].toUpperCase()} ${p.year} · IN CORSO`,
+      value: `${AMOUNT.format(t.value)} ${t.unit ?? ""}`.trim(),
+      note: `dati fino al ${d.day} ${MONTHS_SHORT[d.month - 1]}`,
+    };
+  }
+
   /** "FASCE · OTTOBRE 2026" for a "YYYY-MM" period, else "FASCE". */
   _bandsTitle(c) {
     const p = parseIso(c.period);
@@ -870,6 +902,7 @@ class BillPulseCard extends LitElement {
     const a = row.attrs;
     const facts = this._facts(a);
     const bands = this._bands(a.consumption);
+    const toDate = this._toDate(a);
     const next = this._nextBill(a);
     const blocks = a.blocks;
     // Internet lines have no consumption block (unsupported): its line is hidden, not "Non fornito".
@@ -881,6 +914,12 @@ class BillPulseCard extends LitElement {
           ([label, value]) => html`<div class="kpi"><span class="kpi-label">${label}</span><span class="kpi-value">${value}</span></div>`,
         )}
       </div>
+      ${toDate
+        ? html`<div class="to-date">
+            <h3 class="section-title">${toDate.title}</h3>
+            <p class="to-date-line"><span class="to-date-value">${toDate.value}</span><span class="to-date-note">${toDate.note}</span></p>
+          </div>`
+        : ""}
       ${bands
         ? html`<div class="bands">
             <h3 class="section-title">${this._bandsTitle(a.consumption)}</h3>

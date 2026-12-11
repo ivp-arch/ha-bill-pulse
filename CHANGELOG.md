@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.0 (2026-12-11)
+
+- Month in progress for Eni Plenitude electricity: new attribute
+  `consumption_to_date` (`value`, `unit`, `period`, `through`), the sum of the
+  days the portal has published so far this month and the last such day; null
+  for the other providers and before the first published day. Additive:
+  `contract_version` stays 1. One more request per update.
+- Card: in the detail, a section "<MESE> <ANNO> · IN CORSO" between the tiles
+  and the time bands, with the value and "dati fino al <giorno>".
+
 ## 0.7.0 (2026-11-30)
 
 - Energy dashboard statistics. Per electricity or gas supply with history, two

@@ -37,6 +37,12 @@
         "unit": "kWh",
         "value": 248.623
       },
+      "consumption_to_date": {
+        "period": "2026-11",
+        "through": "2026-11-07",
+        "unit": "kWh",
+        "value": 41.03
+      },
       "contract": {
         "annual_cap": null,
         "end_date": "2027-09-30",
