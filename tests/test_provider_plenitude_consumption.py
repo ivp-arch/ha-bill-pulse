@@ -54,6 +54,28 @@ async def test_month_to_date_sums_the_published_days(plen):
     assert consumption.to_date == MonthToDate(36.0, "kWh", "2026-12", date(2026, 12, 3))
 
 
+async def test_month_to_date_ignores_the_zero_days_not_published_yet(plen):
+    # Seen on the real portal (11 December 2026): the current month view lists
+    # every day of the month, the days not published yet with 0.
+    provider, supply, fake = plen
+    fill(fake, 2026, 11)
+    fill(fake, 2026, 12, kwh=0.0)
+    for day in range(1, 4):
+        fake.hourly[date(2026, 12, day)] = [1.0] * 24
+    fake.hourly[date(2026, 12, 2)] = [0.0] * 24  # a real zero inside the month stays
+
+    to_date = (await provider.async_fetch_consumption(supply)).to_date
+
+    assert to_date == MonthToDate(48.0, "kWh", "2026-12", date(2026, 12, 3))
+
+
+async def test_month_to_date_is_null_when_every_day_is_zero(plen):
+    provider, supply, fake = plen
+    fill(fake, 2026, 11)
+    fill(fake, 2026, 12, kwh=0.0)
+    assert (await provider.async_fetch_consumption(supply)).to_date is None
+
+
 async def test_month_to_date_is_null_before_the_first_day(plen):
     provider, supply, fake = plen
     fill(fake, 2026, 11)

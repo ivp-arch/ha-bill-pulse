@@ -47,8 +47,9 @@ from `tou`; electricity only).
 is kept in that case.
 
 `consumption_to_date`: `value` (number), `unit` (`"kWh"`), `period`
-(`"YYYY-MM"`, the current month), `through` (ISO date: the last day the
-provider has published). `value` is the sum of the published days of the month
+(`"YYYY-MM"`, the current month), `through` (ISO date: the last day with
+consumption; the portal lists the days not published yet with 0, so trailing
+zero days are not counted). `value` is the sum of the published days of the month
 (a day the provider has not published is left out, nothing is estimated); the
 last one or two days may still grow at the next update. Null when the month has
 no published day yet, when the read fails (the closed month in `consumption`

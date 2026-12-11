@@ -4,7 +4,9 @@
 
 - Month in progress for Eni Plenitude electricity: new attribute
   `consumption_to_date` (`value`, `unit`, `period`, `through`), the sum of the
-  days the portal has published so far this month and the last such day; null
+  days the portal has published so far this month and the last such day (the
+  portal lists the days not published yet with 0: the month runs up to the
+  last day with consumption); null
   for the other providers and before the first published day. Additive:
   `contract_version` stays 1. One more request per update.
 - Card: in the detail, a section "<MESE> <ANNO> · IN CORSO" between the tiles

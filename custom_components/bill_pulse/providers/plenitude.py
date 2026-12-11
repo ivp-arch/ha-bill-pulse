@@ -414,9 +414,14 @@ class PlenitudeProvider(Provider):
             _LOGGER.debug("Plenitude: current month not available")
             return None
         days = _month_days(data, today.year, today.month)
-        if not days:
+        # The portal lists every day of the month, those not published yet with 0:
+        # the month runs up to the last day with consumption.
+        published = [day for day, value in days.items() if value > 0]
+        if not published:
             return None
-        return MonthToDate(round(sum(days.values()), 3), "kWh", f"{today.year:04d}-{today.month:02d}", max(days))
+        through = max(published)
+        value = round(sum(v for day, v in days.items() if day <= through), 3)
+        return MonthToDate(value, "kWh", f"{today.year:04d}-{today.month:02d}", through)
 
     async def _electricity(self, supply: Supply) -> Consumption:
         today = dt_util.now().astimezone(ROME).date()
