@@ -5,7 +5,7 @@ const LitElement = Object.getPrototypeOf(customElements.get("ha-panel-lovelace")
 const html = LitElement.prototype.html;
 const css = LitElement.prototype.css;
 
-const CARD_VERSION = "0.8.0";
+const CARD_VERSION = "0.8.1";
 
 const MONTHS_SHORT = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
 const MONTHS_LONG = [
@@ -371,6 +371,8 @@ class BillPulseCard extends LitElement {
     .kpi {
       display: flex;
       flex-direction: column;
+      /* Short labels fit one line at 368px; a wrapped one still keeps the values aligned. */
+      justify-content: space-between;
       gap: 4px;
       min-width: 0;
       padding: 10px 12px;
@@ -805,7 +807,7 @@ class BillPulseCard extends LitElement {
     let label = "CONSUMI";
     if (hasValue && c.granularity === "day") label = "ULTIMO GIORNO";
     else if (hasValue && c.granularity === "hour") label = "ULTIMA ORA";
-    else if (hasValue && c.granularity === "month" && p) label = `${MONTHS_LONG[p.month - 1]} ${p.year}`.toUpperCase();
+    else if (hasValue && c.granularity === "month" && p) label = `${MONTHS_SHORT[p.month - 1]} ${p.year}`.toUpperCase();
     const consumption = hasValue ? `${AMOUNT.format(c.value)} ${c.unit ?? ""}`.trim() : DASH;
     const b = a.last_bill;
     const bill = b && isNum(b.amount) ? `${MONEY.format(b.amount)} €` : DASH;
@@ -813,7 +815,7 @@ class BillPulseCard extends LitElement {
     const fee = a.contract?.fixed_fee_monthly;
     return [
       a.utility === "internet" ? ["CANONE", isNum(fee) ? `${MONEY.format(fee)} €/mese` : DASH] : [label, consumption],
-      ["ULTIMA FATTURA", bill],
+      ["FATTURA", bill],
       due ? ["SCADENZA", due] : ["STATO", STATUS_TEXT[b?.status] ?? DASH],
     ];
   }

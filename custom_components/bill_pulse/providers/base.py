@@ -6,7 +6,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from collections.abc import Callable
 from datetime import datetime, timedelta
-from typing import ClassVar
+from typing import Any, ClassVar
 
 import aiohttp
 
@@ -90,6 +90,17 @@ class Provider(ABC):
     async def async_fetch_history(self, supply: Supply, after: datetime | None) -> list[Reading]:
         """Return final consumption readings after `after` (None: from the start), for statistics."""
         raise BlockNotSupported
+
+    def cache_state(self) -> dict[str, Any] | None:
+        """JSON-serialisable state worth keeping across restarts (None: nothing to keep).
+
+        Saved by the integration after each update and given back to
+        restore_cache() on the next load. Never credentials or provider ids.
+        """
+        return None
+
+    def restore_cache(self, state: dict[str, Any]) -> None:
+        """Take back what cache_state() returned before a restart; ignore what cannot be read."""
 
     def price_readable(self, supply: Supply) -> bool:
         """False when this update's contract could not read the supply's price.

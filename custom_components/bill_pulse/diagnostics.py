@@ -25,6 +25,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: BillPul
                 "status": attrs["supply_status"],
                 "blocks": attrs["blocks"],
                 "consumption": attrs["consumption"],
+                "consumption_to_date": attrs["consumption_to_date"],
                 "contract": attrs["contract"],
                 "last_bill": attrs["last_bill"],
                 "next_bill": attrs["next_bill"],

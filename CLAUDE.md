@@ -153,7 +153,8 @@ anonymous fixtures in `tests/fixtures/plenitude/`) and Dimensione
    (Dimensione: the two session cookies and the sign-in time). When the session
    is refused, raise `ProviderAuthError`: reauth asks for the password and a new code.
 8. Optionally implement `async_fetch_history(supply, after)` to feed the Energy dashboard statistics: return `Reading`s of final periods after `after` (default raises `BlockNotSupported`); bound the requests per update. If the contract can be read while its price cannot, return the contract with `unit_price=None` and override `price_readable(supply)` to return `False` for that supply in the current update (default `True`): otherwise the importer takes `None` as a removed price and stops the cost.
-9. Add any new credential field labels to `strings.json` and both translations.
+9. If the provider caches results that never change (Plenitude: closed months), override `cache_state()` (JSON-serialisable, never credentials or provider ids beyond supply keys) and `restore_cache(state)` (ignore what cannot be read): the integration keeps it in `.storage/bill_pulse.cache.<entry_id>` across restarts.
+10. Add any new credential field labels to `strings.json` and both translations.
 
 ## Conventions
 

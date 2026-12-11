@@ -39,3 +39,9 @@ async def test_diagnostics_redact_refresh_token(hass, registered_token):
     assert "u@example.com" not in dumped
     assert diag["entry"]["data"]["email"] == "**REDACTED**"
     assert diag["entry"]["data"]["refresh_token"] == "**REDACTED**"
+
+
+async def test_diagnostics_include_the_month_to_date(hass, aioclient_mock, monkeypatch):
+    entry = await setup_nen(hass, aioclient_mock, monkeypatch)
+    diag = await async_get_config_entry_diagnostics(hass, entry)
+    assert all("consumption_to_date" in s for s in diag["supplies"])

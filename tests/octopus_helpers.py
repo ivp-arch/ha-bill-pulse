@@ -59,6 +59,11 @@ class FakeKraken:
             "L-EE-00000000": [load("bill_ee.json")],
             "L-GA-00000000": [load("bill_ga.json")],
         }
+        # Totals of the last bill by ledger number (a query of its own).
+        self.bill_totals: dict[str, list] = {
+            "L-EE-00000000": [load("bill_ee_totals.json")],
+            "L-GA-00000000": [load("bill_ga_totals.json")],
+        }
 
     def _next(self, queue: list, default):
         if not queue:
@@ -80,6 +85,8 @@ class FakeKraken:
             return "measurements"
         if "gasMeterReadings" in query:
             return "gas_readings"
+        if "totalCharges" in query:
+            return "bill_totals"
         if "bills" in query:
             return "bills"
         raise AssertionError(f"unexpected query: {query}")
@@ -97,6 +104,8 @@ class FakeKraken:
             response = self._next(self.refresh, token_response(100 + self.refreshes, f"rt-refreshed-{self.refreshes}"))
         elif kind == "bills":
             response = self._next(self.bills.get(variables.get("ledgerNumber"), []), None)
+        elif kind == "bill_totals":
+            response = self._next(self.bill_totals.get(variables.get("ledgerNumber"), []), None)
         else:
             response = self._next(getattr(self, kind), None)
         if isinstance(response, BaseException):

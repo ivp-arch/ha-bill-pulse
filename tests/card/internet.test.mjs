@@ -131,7 +131,7 @@ test("internet detail: CANONE tile, PROSSIMA FATTURA section, Offerta and Fine c
     const p = await panel(card);
     assert.deepEqual(p.kpis, [
       ["CANONE", "29,90 €/mese"],
-      ["ULTIMA FATTURA", "29,90 €"],
+      ["FATTURA", "29,90 €"],
       ["SCADENZA", "16 dic"],
     ]);
     assert.deepEqual(p.next, { title: "PROSSIMA FATTURA", titleTag: "h3", rows: [["Importo", "26,90 €"], ["Data", "1 dic"]] });
@@ -149,7 +149,7 @@ test("internet detail: section absent without next_bill amount, date row omitted
     assert.equal(p.next, null);
     assert.deepEqual(p.kpis, [
       ["CANONE", "24,90 €/mese"],
-      ["ULTIMA FATTURA", "24,90 €"],
+      ["FATTURA", "24,90 €"],
       ["STATO", "Pagata"],
     ]);
     assert.deepEqual(p.facts, [["Offerta", "Fibra Base"]]);
@@ -175,7 +175,7 @@ test("internet detail without offer, fee or bills: dashes, no facts, no null/und
     const p = await panel(card);
     assert.deepEqual(p.kpis, [
       ["CANONE", "—"],
-      ["ULTIMA FATTURA", "—"],
+      ["FATTURA", "—"],
       ["STATO", "—"],
     ]);
     assert.equal(p.next, null);

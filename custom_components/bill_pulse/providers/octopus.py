@@ -217,6 +217,29 @@ query BillPulseBill($accountNumber: String!, $ledgerNumber: String!) {
 }
 """
 
+# Totals of the last bill, in a query of their own: on the real API (2026-12-11)
+# the debt position's expectedAmount also held the balance still open when the
+# bill was issued, so the bill amount is its gross charges minus its gross
+# credits. A query with the totals failed for a closed electricity ledger
+# (KT-CT-7899): kept apart so the bill's dates and status survive.
+BILL_TOTALS_QUERY = """
+query BillPulseBillTotals($accountNumber: String!, $ledgerNumber: String!) {
+  account(accountNumber: $accountNumber) {
+    bills(first: 1, ledgerNumber: $ledgerNumber) {
+      edges {
+        node {
+          issuedDate
+          ... on PeriodBasedDocumentType {
+            totalCharges { grossTotal }
+            totalCredits { grossTotal }
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
 # Errors that say nothing about the credentials: KT-CT-7899 "An internal error
 # occurred." and KT-CT-1113 "Disabled GraphQL field requested." (both listed
 # for obtainKrakenToken), KT-CT-1199 (rate limited, API basics guide) and errors
@@ -693,6 +716,27 @@ class OctopusProvider(Provider):
             price_spread=price_spread,
         )
 
+    async def _bill_amount(self, ref: dict, issued: date | None) -> float | None:
+        """Gross charges minus gross credits of the last bill, in EUR; None when unknown."""
+        try:
+            data = await self._query(
+                BILL_TOTALS_QUERY, {"accountNumber": ref.get("account_number"), "ledgerNumber": ref["ledger_number"]}
+            )
+        except ProviderAuthError:
+            raise
+        except ProviderError:
+            _LOGGER.debug("Octopus: bill totals not available")
+            return None
+        nodes = _edges((data.get("account") or {}).get("bills"))
+        node = nodes[0] if nodes else {}
+        if issued is None or _parse_date(node.get("issuedDate")) != issued:
+            return None
+        charges = parse_number((node.get("totalCharges") or {}).get("grossTotal"))
+        credits = parse_number((node.get("totalCredits") or {}).get("grossTotal"))
+        if charges is None or credits is None or node.get("totalCredits") is None:
+            return None
+        return round((charges - credits) / 100, 2)  # cents
+
     async def async_fetch_bill(self, supply: Supply) -> Bill:
         ref = supply.private_ref
         if not ref.get("ledger_number"):
@@ -705,10 +749,10 @@ class OctopusProvider(Provider):
             return Bill(None, "EUR", None, None, BillStatus.UNKNOWN)
         node = nodes[0]
         position = node.get("documentDebtPosition")
-        if node.get("__typename") != "PeriodBasedDocumentType" or not isinstance(position, dict):
+        period_based = node.get("__typename") == "PeriodBasedDocumentType"
+        if not period_based or not isinstance(position, dict):
             position = None
         position = position or {}
-        expected = parse_number(position.get("expectedAmount"))
         remaining = parse_number(position.get("remainingAmount"))
         due = _parse_date(position.get("dueDate"))
         if remaining == 0:
@@ -718,10 +762,11 @@ class OctopusProvider(Provider):
             status = BillStatus.OVERDUE if overdue else BillStatus.UNPAID
         else:  # no position, or a credit (negative remainder): not a bill state we know
             status = BillStatus.UNKNOWN
+        issued = _parse_date(node.get("issuedDate"))
         return Bill(
-            amount=None if expected is None else round(expected / 100, 2),  # cents
+            amount=await self._bill_amount(ref, issued) if period_based else None,
             currency="EUR",
-            issue_date=_parse_date(node.get("issuedDate")),
+            issue_date=issued,
             due_date=due,
             status=status,
         )

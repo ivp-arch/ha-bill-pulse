@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -102,6 +103,14 @@ class BillPulseCoordinator(DataUpdateCoordinator[dict[str, SupplySnapshot]]):
             last = old.blocks()[name] if old else None
             return Block(
                 BlockStatus.ERROR,
-                last.data if last else None,
+                _without_past_month(last.data) if last else None,
                 last.updated_at if last else None,
             )
+
+
+def _without_past_month(data: Any) -> Any:
+    """Kept data without a month to date of a month that is over: it is no longer "in progress"."""
+    to_date = getattr(data, "to_date", None)
+    if to_date is not None and to_date.period != dt_util.now().strftime("%Y-%m"):
+        return replace(data, to_date=None)
+    return data

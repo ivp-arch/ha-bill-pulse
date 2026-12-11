@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.8.1 (2026-12-11)
+
+- Eni Plenitude keeps its closed months (total and time bands) across Home
+  Assistant restarts, in a store of its own (`.storage/bill_pulse.cache.<entry>`,
+  removed with the entry): a restart no longer reads the month again (about 30
+  requests).
+- After a failed update at the start of a month, the last month is no longer
+  shown as the month in progress.
+- Diagnostics include `consumption_to_date`.
+- Octopus: the bill amount is the bill's own total (gross charges minus gross
+  credits). It used the debt position's expected amount, which also holds the
+  balance still open when the bill was issued (a 24,09 € bill showed 46,30 €).
+  When the totals cannot be read the amount is empty; dates and status stay.
+- Card: shorter tile labels ("NOV 2026", "FATTURA") that fit a narrow card;
+  tile values aligned.
+- Installation from the Home Assistant Marketplace ("Add from link") once the
+  repository is public; HACS validation workflow.
+
 ## 0.8.0 (2026-12-11)
 
 - Month in progress for Eni Plenitude electricity: new attribute

@@ -6,6 +6,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_create_clientsession, async_get_clientsession
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 
 from .const import CONF_PROVIDER, DOMAIN, PLATFORMS
@@ -19,6 +20,13 @@ from .providers import PROVIDERS
 from .statistics import StatisticsImporter, async_remove_store
 
 type BillPulseConfigEntry = ConfigEntry[BillPulseCoordinator]
+
+_CACHE_VERSION = 1
+
+
+def _cache_store(hass: HomeAssistant, entry_id: str) -> Store[dict]:
+    """What a provider keeps across restarts (e.g. Plenitude closed months)."""
+    return Store(hass, _CACHE_VERSION, f"{DOMAIN}.cache.{entry_id}")
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -57,8 +65,24 @@ async def async_setup_entry(hass: HomeAssistant, entry: BillPulseConfigEntry) ->
         if dict(updated.options) != options_at_setup or dict(updated.data) != known_data:
             await hass.config_entries.async_reload(updated.entry_id)
 
+    cache = _cache_store(hass, entry.entry_id)
+    if isinstance(saved := await cache.async_load(), dict):
+        provider.restore_cache(saved)
+    cached = saved
+
     coordinator = BillPulseCoordinator(hass, entry, provider)
+
+    @callback
+    def _save_cache() -> None:
+        nonlocal cached
+        state = provider.cache_state()
+        if state is not None and state != cached:
+            cached = state
+            hass.async_create_task(cache.async_save(state))
+
+    entry.async_on_unload(coordinator.async_add_listener(_save_cache))
     await coordinator.async_config_entry_first_refresh()
+    _save_cache()
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_entry_updated))
@@ -85,5 +109,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: BillPulseConfigEntry) -
 async def async_remove_entry(hass: HomeAssistant, entry: BillPulseConfigEntry) -> None:
     """Forget the entry's statistics prices; remove the card resource with the last account."""
     await async_remove_store(hass, entry.entry_id)
+    await _cache_store(hass, entry.entry_id).async_remove()
     if not hass.config_entries.async_entries(DOMAIN):
         await async_remove_card_resource(hass)

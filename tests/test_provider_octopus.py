@@ -467,7 +467,7 @@ async def test_paid_bills_per_ledger(octo):
         65.01, "EUR", date(2026, 10, 8), date(2026, 10, 28), BillStatus.PAID)
     assert last_call(kraken, "bills") == {"accountNumber": "A-00000000", "ledgerNumber": "L-EE-00000000"}
     ga = await provider.async_fetch_bill(supplies[Utility.GAS])
-    assert (ga.amount, ga.due_date, ga.status) == (41.88, date(2026, 12, 2), BillStatus.PAID)
+    assert (ga.amount, ga.due_date, ga.status) == (22.21, date(2026, 12, 2), BillStatus.PAID)
 
 
 @pytest.mark.parametrize("now,status", [
@@ -481,7 +481,55 @@ async def test_unpaid_then_overdue(octo, freezer, now, status):
     kraken.bills["L-GA-00000000"] = [load("bill_ga_unpaid.json")]
     freezer.move_to(now)
     bill = await provider.async_fetch_bill(supplies[Utility.GAS])
-    assert (bill.amount, bill.status) == (41.88, status)
+    assert (bill.amount, bill.status) == (22.21, status)
+
+
+# The debt position's expectedAmount also holds the balance still open when the
+# bill was issued (seen on the real API, 2026-12-11: 46,30 for a bill of 24,09
+# while the previous one, 22,21, was being paid). The bill is its charges minus
+# its credits.
+
+
+async def test_bill_amount_is_charges_minus_credits_not_the_expected_amount(octo):
+    provider, kraken, supplies = octo
+    unpaid = load("bill_ga_unpaid.json")
+    node = unpaid["data"]["account"]["bills"]["edges"][0]["node"]
+    node.update({"issuedDate": "2026-12-11", "fromDate": "2026-11-01", "toDate": "2026-11-30"})
+    node["documentDebtPosition"].update({"dueDate": "2026-12-31", "expectedAmount": 4630, "remainingAmount": 2409})
+    kraken.bills["L-GA-00000000"] = [unpaid]
+    totals = load("bill_ga_totals.json")
+    totals["data"]["account"]["bills"]["edges"][0]["node"].update(
+        {"issuedDate": "2026-12-11", "totalCharges": {"grossTotal": 4630}, "totalCredits": {"grossTotal": 2221}})
+    kraken.bill_totals["L-GA-00000000"] = [totals]
+
+    bill = await provider.async_fetch_bill(supplies[Utility.GAS])
+
+    assert (bill.amount, bill.due_date, bill.status) == (24.09, date(2026, 12, 31), BillStatus.UNPAID)
+
+
+async def test_bill_totals_failure_keeps_dates_and_status_without_amount(octo, caplog):
+    provider, kraken, supplies = octo
+    kraken.bill_totals["L-GA-00000000"] = [kraken_error("KT-CT-7899", "An internal error occurred.")]
+    with caplog.at_level(logging.DEBUG):
+        bill = await provider.async_fetch_bill(supplies[Utility.GAS])
+    assert (bill.amount, bill.issue_date, bill.due_date, bill.status) == (
+        None, date(2026, 11, 12), date(2026, 12, 2), BillStatus.PAID)
+    assert "L-GA" not in caplog.text and "A-0000" not in caplog.text
+
+
+@pytest.mark.parametrize("change", [
+    {"issuedDate": "2026-12-11"},                 # another bill than the one with the position
+    {"totalCharges": None},
+    {"totalCredits": None},
+    {"totalCharges": {"grossTotal": "x"}},
+])
+async def test_unusable_bill_totals_give_no_amount(octo, change):
+    provider, kraken, supplies = octo
+    totals = load("bill_ga_totals.json")
+    totals["data"]["account"]["bills"]["edges"][0]["node"].update(change)
+    kraken.bill_totals["L-GA-00000000"] = [totals]
+    bill = await provider.async_fetch_bill(supplies[Utility.GAS])
+    assert bill.amount is None and bill.status is BillStatus.PAID
 
 
 async def test_no_bill_is_unknown(octo):
@@ -516,7 +564,7 @@ async def test_unknown_remainder_is_unknown_status(octo, remaining):
     data["data"]["account"]["bills"]["edges"][0]["node"]["documentDebtPosition"]["remainingAmount"] = remaining
     kraken.bills["L-GA-00000000"] = [data]
     bill = await provider.async_fetch_bill(supplies[Utility.GAS])
-    assert (bill.amount, bill.due_date, bill.status) == (41.88, date(2026, 12, 2), BillStatus.UNKNOWN)
+    assert (bill.amount, bill.due_date, bill.status) == (22.21, date(2026, 12, 2), BillStatus.UNKNOWN)
 
 
 async def test_end_date_uses_rome_time_not_the_ha_time_zone(hass, octo):

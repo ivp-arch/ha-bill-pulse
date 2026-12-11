@@ -79,3 +79,62 @@ async def test_options_change_still_reloads(hass, registered_token):
     await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.LOADED
     assert entry.runtime_data is not coordinator
+
+
+# --- provider cache kept across restarts ---------------------------------------------
+
+
+def _caching(registered_fake):
+    class Caching(registered_fake):
+        restored: list = []
+
+        def cache_state(self):
+            return {"months": {"ee1|2026-11": {"value": 1.0}}}
+
+        def restore_cache(self, state):
+            Caching.restored.append(state)
+
+    from custom_components.bill_pulse.providers import PROVIDERS
+
+    PROVIDERS["fake"] = Caching
+    return Caching
+
+
+async def test_provider_cache_is_saved_after_an_update(hass, registered_fake, hass_storage):
+    _caching(registered_fake)
+    entry = MockConfigEntry(domain=DOMAIN, unique_id="fake_account-1", data=FAKE_DATA)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    stored = hass_storage[f"{DOMAIN}.cache.{entry.entry_id}"]
+    assert stored["data"] == {"months": {"ee1|2026-11": {"value": 1.0}}}
+
+
+async def test_provider_cache_is_restored_before_the_first_refresh(hass, registered_fake, hass_storage):
+    caching = _caching(registered_fake)
+    entry = MockConfigEntry(domain=DOMAIN, unique_id="fake_account-1", data=FAKE_DATA)
+    entry.add_to_hass(hass)
+    saved = {"months": {"ee1|2026-10": {"value": 2.0}}}
+    hass_storage[f"{DOMAIN}.cache.{entry.entry_id}"] = {"version": 1, "minor_version": 1, "key": "x", "data": saved}
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert caching.restored == [saved]
+
+
+async def test_a_provider_without_cache_writes_no_store(hass, registered_fake, hass_storage):
+    entry = MockConfigEntry(domain=DOMAIN, unique_id="fake_account-1", data=FAKE_DATA)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert f"{DOMAIN}.cache.{entry.entry_id}" not in hass_storage
+
+
+async def test_provider_cache_is_removed_with_the_entry(hass, registered_fake, hass_storage):
+    _caching(registered_fake)
+    entry = MockConfigEntry(domain=DOMAIN, unique_id="fake_account-1", data=FAKE_DATA)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert f"{DOMAIN}.cache.{entry.entry_id}" not in hass_storage

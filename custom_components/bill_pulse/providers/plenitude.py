@@ -102,6 +102,34 @@ def _number(value: Any) -> float | None:
     return number if number is not None and math.isfinite(number) else None
 
 
+def _month_state(c: Consumption) -> dict[str, Any]:
+    return {"value": c.value, "unit": c.unit, "period": c.period, "granularity": str(c.granularity),
+            "tou": c.tou, "tou_share": c.tou_share, "estimated": c.estimated}
+
+
+def _bands_or_none(value: Any) -> dict[str, float] | None | bool:
+    """A {F1, F2, F3} dict of numbers, None, or False when unreadable."""
+    if value is None:
+        return None
+    if not isinstance(value, dict) or set(value) != set(BANDS):
+        return False
+    numbers = {band: _number(value[band]) for band in BANDS}
+    return False if None in numbers.values() else numbers
+
+
+def _month_from_state(item: Any) -> Consumption | None:
+    """A cached closed month, or None when the stored item cannot be read."""
+    if not isinstance(item, dict):
+        return None
+    value, unit, period = _number(item.get("value")), item.get("unit"), item.get("period")
+    tou, share = _bands_or_none(item.get("tou")), _bands_or_none(item.get("tou_share"))
+    if (value is None or not isinstance(unit, str) or not isinstance(period, str)
+            or item.get("granularity") != str(Granularity.MONTH) or tou is False or share is False):
+        return None
+    return Consumption(value, unit, period, Granularity.MONTH, tou=tou, estimated=item.get("estimated") is True,
+                       tou_share=share)
+
+
 def _rows(data: Any) -> list[dict]:
     items = data.get("consumptionList") if isinstance(data, dict) else None
     return [item for item in items or [] if isinstance(item, dict)] if isinstance(items, list) else []
@@ -236,6 +264,22 @@ class PlenitudeProvider(Provider):
         # over only when it comes back empty twice.
         self._history_from: dict[str, date] = {}
         self._history_empty: dict[str, date] = {}
+
+    def cache_state(self) -> dict[str, Any] | None:
+        """The closed months (total and bands), so a restart does not read them again."""
+        if not self._months:
+            return None
+        return {"months": {f"{key}|{month}": _month_state(c) for (key, month), c in self._months.items()}}
+
+    def restore_cache(self, state: dict[str, Any]) -> None:
+        months = state.get("months") if isinstance(state, dict) else None
+        if not isinstance(months, dict):
+            return
+        for name, item in months.items():
+            key, sep, month = str(name).rpartition("|")
+            consumption = _month_from_state(item)
+            if sep and key and consumption is not None and consumption.period == month:
+                self._months[(key, month)] = consumption
 
     def stored_credentials(self) -> dict[str, Any]:
         stored: dict[str, Any] = {"email": self._email}

@@ -61,7 +61,7 @@ test("opening Luce shows KPIs, facts and updates", async () => {
     assert.equal(p.prevId, "bp-panel-0");
     assert.deepEqual(p.kpis, [
       ["ULTIMO GIORNO", "7,2 kWh"],
-      ["ULTIMA FATTURA", "62,40 €"],
+      ["FATTURA", "62,40 €"],
       ["SCADENZA", "3 dic"],
     ]);
     assert.deepEqual(p.facts, [
@@ -98,8 +98,8 @@ test("Gas: month KPI label, paid status, estimated has no suffix in the KPI", as
     const p = await panel(card);
     assert.equal(p.id, "bp-panel-2");
     assert.deepEqual(p.kpis, [
-      ["DICEMBRE 2025", "12,21 m³"],
-      ["ULTIMA FATTURA", "37,32 €"],
+      ["DIC 2025", "12,21 m³"],
+      ["FATTURA", "37,32 €"],
       ["STATO", "Pagata"],
     ]);
     assert.deepEqual(p.facts, [
@@ -139,7 +139,7 @@ test("error without date, pending, missing blocks and null values", async () => 
   await withCard({}, states, {}, async ({ card }) => {
     await click(card, 0);
     const p = await panel(card);
-    assert.deepEqual(p.kpis, [["CONSUMI", "—"], ["ULTIMA FATTURA", "—"], ["STATO", "—"]]);
+    assert.deepEqual(p.kpis, [["CONSUMI", "—"], ["FATTURA", "—"], ["STATO", "—"]]);
     assert.deepEqual(p.updates.map((u) => [u.value, u.warn]), [["Non disponibili", true], ["In attesa", false], ["13 nov, 08:10", false]]);
     const noBlocks = loadFixture("home");
     delete noBlocks[LUCE].attributes.blocks;

@@ -6,14 +6,25 @@ Supported providers in this version: **NeN**, **Octopus Energy Italy**, **Eni Pl
 
 > **Unofficial APIs.** Providers do not publish customer APIs: this integration uses the same calls as their web customer areas, which can change without notice and stop working.
 
-## Installation (manual)
+## Installation
+
+### Home Assistant Marketplace (2026.11 or later)
+
+1. Settings → Marketplace → menu (⋮) → **Add from link** (requires connecting a GitHub account).
+2. Enter `ivp-arch/ha-bill-pulse`.
+3. Install "Bill Pulse" and restart Home Assistant.
+4. Settings → Devices & services → Add integration → **Bill Pulse**.
+
+Updates then appear in Home Assistant with each release. Bill Pulse is not in the default catalogue: it is added as a custom repository.
+
+### Manual
 
 1. Copy `custom_components/bill_pulse` into the `custom_components` folder of your Home Assistant configuration.
 2. Restart Home Assistant.
 3. Settings → Devices & services → Add integration → **Bill Pulse**.
 4. Choose the provider and enter your customer-area credentials (Dimensione also asks for the one-time code it sends you).
 
-The folder includes `www/`, which holds the dashboard card: copy the whole `custom_components/bill_pulse` folder, not only the Python files. After updating the integration, reload the browser emptying its cache (hard reload) so the new card is loaded. To check the version, open the browser console and look for `BILL-PULSE-CARD 0.8.0`.
+The folder includes `www/`, which holds the dashboard card: copy the whole `custom_components/bill_pulse` folder, not only the Python files. After updating the integration, reload the browser emptying its cache (hard reload) so the new card is loaded. To check the version, open the browser console and look for `BILL-PULSE-CARD 0.8.1`.
 
 Requires Home Assistant 2026.10 or later.
 
@@ -111,7 +122,7 @@ The integration icon is in `custom_components/bill_pulse/brand/`.
 
 ### Octopus Energy Italy
 
-- **What it reads**: your supplies; the last consumption, as the difference of the two latest meter readings (daily for electricity, monthly for gas); the contract, including variable offers, which the card shows as "Variabile" together with the spread over the index; and the last bill of each supply, with its status (paid, unpaid or overdue).
+- **What it reads**: your supplies; the last consumption, as the difference of the two latest meter readings (daily for electricity, monthly for gas); the contract, including variable offers, which the card shows as "Variabile" together with the spread over the index; and the last bill of each supply, with its status (paid, unpaid or overdue). The bill amount is the bill's own total (its charges minus its credits); when Octopus does not give those totals the amount is left empty and the dates and status are kept.
 - **Credentials**: email and password are asked only when you add the account. Only the email and a refresh token are kept, never the password. If Home Assistant stays off for about 7 days the token expires and Home Assistant asks you for the password again.
 - **Data source**: the official Octopus Energy Italy Kraken GraphQL API, used in an unofficial way (it is not a published customer API). The queries are adapted from [HomeAssistant-OctopusEnergyIT](https://github.com/samuelebistoletti/HomeAssistant-OctopusEnergyIT) by Samuele Bistoletti (MIT license, see `NOTICE`).
 

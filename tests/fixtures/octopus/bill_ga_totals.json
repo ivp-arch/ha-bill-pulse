@@ -1,0 +1,21 @@
+{
+  "data": {
+    "account": {
+      "bills": {
+        "edges": [
+          {
+            "node": {
+              "issuedDate": "2026-11-12",
+              "totalCharges": {
+                "grossTotal": 4188
+              },
+              "totalCredits": {
+                "grossTotal": 1967
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

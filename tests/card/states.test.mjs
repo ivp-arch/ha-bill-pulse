@@ -250,7 +250,7 @@ test("null bill and price fields render dashes and bare pills", async () => {
       await el.updateComplete;
     });
     const kpis = await card.evaluate((el) => [...el.shadowRoot.querySelectorAll(".kpi")].map((k) => `${k.querySelector(".kpi-label").textContent.trim()}=${k.querySelector(".kpi-value").textContent.trim()}`));
-    assert.ok(kpis.includes("ULTIMA FATTURA=—"), kpis.join("|"));
+    assert.ok(kpis.includes("FATTURA=—"), kpis.join("|"));
   });
 });
 

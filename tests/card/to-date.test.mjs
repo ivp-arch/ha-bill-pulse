@@ -128,3 +128,23 @@ test("to-date: 320px wide, no horizontal overflow", async () => {
     assert.deepEqual(over, []);
   });
 });
+
+test("tiles at 368px: every label on one line, values on the same baseline", async () => {
+  await withCard({}, loadFixture("bands"), { width: 368 }, async ({ card }) => {
+    await openFirst(card);
+    const tiles = await card.evaluate((el) =>
+      [...el.shadowRoot.querySelectorAll(".panel .kpi")].map((k) => {
+        const label = k.querySelector(".kpi-label");
+        const lh = parseFloat(getComputedStyle(label).lineHeight) || parseFloat(getComputedStyle(label).fontSize) * 1.5;
+        return {
+          text: label.textContent.trim(),
+          lines: Math.round(label.getBoundingClientRect().height / lh),
+          valueBottom: Math.round(k.querySelector(".kpi-value").getBoundingClientRect().bottom),
+        };
+      }),
+    );
+    assert.deepEqual(tiles.map((t) => t.text), ["OTT 2026", "FATTURA", "STATO"]);
+    assert.deepEqual(tiles.map((t) => t.lines), [1, 1, 1]);
+    assert.equal(new Set(tiles.map((t) => t.valueBottom)).size, 1);
+  });
+});

@@ -37,6 +37,61 @@ async def plen(hass, aioclient_mock, freezer):
     return provider, supply, fake
 
 
+# --- electricity: closed months kept across restarts ------------------------------
+
+
+async def test_closed_month_survives_a_restart(plen, hass):
+    provider, supply, fake = plen
+    fill(fake, 2026, 11)
+    fake.hourly[date(2026, 12, 1)] = [1.0] * 24
+    first = await provider.async_fetch_consumption(supply)
+    state = provider.cache_state()
+    json.dumps(state)  # stored as JSON
+
+    again = make_provider(hass, STORED)
+    again.restore_cache(state)
+    [supply_again] = await again.async_list_supplies()
+    fake.calls.clear()
+    second = await again.async_fetch_consumption(supply_again)
+
+    assert second == first
+    assert fake.views_asked() == ["2"]  # only the month in progress, no day views
+
+
+async def test_cache_state_never_holds_the_month_to_date(plen):
+    provider, supply, fake = plen
+    fill(fake, 2026, 11)
+    fake.hourly[date(2026, 12, 1)] = [1.0] * 24
+    await provider.async_fetch_consumption(supply)
+    assert "to_date" not in json.dumps(provider.cache_state())
+
+
+async def test_empty_cache_state_is_none(plen):
+    provider, supply, fake = plen
+    assert provider.cache_state() is None
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        [],
+        {"months": []},
+        {"months": {"no-separator": {"value": 1.0}}},
+        {"months": {"luce-1|2026-11": {"value": "x", "unit": "kWh"}}},
+        {"months": {"luce-1|2026-11": {"value": 1.0, "unit": "kWh", "period": "2026-11",
+                                        "granularity": "month", "tou": "bad"}}},
+        {"months": {"luce-1|2026-11": None}},
+    ],
+)
+async def test_unreadable_cache_state_is_ignored(plen, state):
+    provider, supply, fake = plen
+    fill(fake, 2026, 11)
+    provider.restore_cache(state)
+    consumption = await provider.async_fetch_consumption(supply)
+    assert consumption.period == "2026-11" and consumption.tou is not None
+    assert "0" in fake.views_asked()  # read again from the portal
+
+
 # --- electricity: month to date -----------------------------------------------------
 # The fixture's day is 5 December 2026: November is the last complete month,
 # December is the month in progress.

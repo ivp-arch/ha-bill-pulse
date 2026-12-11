@@ -635,9 +635,12 @@ async def test_entry_exposes_no_ids_and_diagnostics_redact_the_token(hass, aiocl
     dumped = json.dumps(
         [{"state": s.state, "attrs": dict(s.attributes)} for s in states] + [diag], default=str
     )
+    # The test harness's mock Store logs the data it writes; Home Assistant's
+    # Store logs only the key, so those records are not ours.
+    logs = "\n".join(r.getMessage() for r in caplog.records if r.name != "pytest_homeassistant_custom_component.common")
     for secret in [*PLENITUDE_FIXTURE_SECRETS, "lt-stored"]:
         assert secret not in dumped, secret
-        assert secret not in caplog.text, secret
+        assert secret not in logs, secret
 
 
 async def test_logs_never_contain_ids_tokens_or_email(hass, aioclient_mock, caplog):
