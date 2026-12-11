@@ -94,7 +94,7 @@ for (const theme of ["light", "dark", "mockup-light", "mockup-dark"]) {
       });
       const report = await contrastReport(page);
       const texts = report.map((r) => r.text);
-      for (const expected of ["Prossima fattura 26,90 € · 1 dic", "AL MESE", "CANONE", "PROSSIMA FATTURA", "Importo", "26,90 €", "Fibra Base"]) {
+      for (const expected of ["Prossima fattura 26,90 € · 1 dic", "AL MESE", "CANONE MESE", "PROSSIMA FATTURA", "Importo", "26,90 €", "Fibra Base"]) {
         assert.ok(texts.includes(expected), `${theme}: ${expected} missing from report`);
       }
       assert.equal(report.filter((r) => r.text === "internet-tone").length, 3, `${theme}: internet-tone probes missing`);
@@ -251,6 +251,55 @@ test("source: no hex colour or rgba( outside --bp-* custom property definitions"
   const offenders = readFileSync(CARD_FILE, "utf8")
     .split("\n")
     .map((line, i) => [i + 1, line])
-    .filter(([, line]) => /#[0-9a-fA-F]{3,8}\b|rgba\(/.test(line) && !/^\s*--bp-[\w-]+\s*:/.test(line));
+    .filter(([, line]) => /#[0-9a-fA-F]{3,8}\b|rgba\(/.test(line) && !/^\s*--_?bp-[\w-]+\s*:/.test(line));
   assert.deepEqual(offenders, []);
+});
+
+test("--bp-* variables set on an ancestor (card_mod on a wrapping ha-card) override the defaults", async () => {
+  await withCard({ show_closed: true, entities: Object.keys(all()) }, all(), {}, async ({ card }) => {
+    const got = await card.evaluate(async (el) => {
+      const wrap = el.parentElement;
+      wrap.style.setProperty("--bp-surface", "rgb(1, 2, 3)");
+      wrap.style.setProperty("--bp-text", "rgb(250, 251, 252)");
+      wrap.style.setProperty("--bp-card", "rgb(4, 5, 6)");
+      el.shadowRoot.querySelector("button.row").click();
+      await el.updateComplete;
+      const open = el.shadowRoot.querySelector(".rows > li.open");
+      const kpi = el.shadowRoot.querySelector(".panel .kpi");
+      return {
+        surface: getComputedStyle(open).backgroundColor,
+        text: getComputedStyle(el.shadowRoot.querySelector("ha-card")).color,
+        tile: getComputedStyle(kpi).backgroundColor,
+      };
+    });
+    assert.deepEqual(got, { surface: "rgb(1, 2, 3)", text: "rgb(250, 251, 252)", tile: "rgb(4, 5, 6)" });
+  });
+});
+
+test("without outside values the defaults still follow the HA theme", async () => {
+  await withCard({}, loadFixture("home"), { theme: "dark" }, async ({ card }) => {
+    const bg = await card.evaluate(async (el) => {
+      el.shadowRoot.querySelector("button.row").click();
+      await el.updateComplete;
+      return getComputedStyle(el.shadowRoot.querySelector(".rows > li.open")).backgroundColor;
+    });
+    assert.equal(bg, "rgb(40, 40, 40)"); // --secondary-background-color of HA's default dark theme
+  });
+});
+
+test("--bp-* variables set by card_mod on the card's own ha-card override the defaults too", async () => {
+  await withCard({}, loadFixture("home"), { theme: "dark" }, async ({ card }) => {
+    const got = await card.evaluate(async (el) => {
+      const inner = el.shadowRoot.querySelector("ha-card");
+      inner.style.setProperty("--bp-text", "rgb(9, 9, 9)");
+      inner.style.setProperty("--bp-surface", "rgb(1, 2, 3)");
+      el.shadowRoot.querySelector("button.row").click();
+      await el.updateComplete;
+      return {
+        text: getComputedStyle(inner).color,
+        surface: getComputedStyle(el.shadowRoot.querySelector(".rows > li.open")).backgroundColor,
+      };
+    });
+    assert.deepEqual(got, { text: "rgb(9, 9, 9)", surface: "rgb(1, 2, 3)" });
+  });
 });

@@ -125,12 +125,12 @@ test("internet row: next bill without a usable date omits it; without an amount 
   }
 });
 
-test("internet detail: CANONE tile, PROSSIMA FATTURA section, Offerta and Fine contratto, no consumption update", async () => {
+test("internet detail: CANONE MESE tile, PROSSIMA FATTURA section, Offerta and Fine contratto, no consumption update", async () => {
   await withCard({}, loadFixture("internet"), {}, async ({ card }) => {
     await openRow(card, "Internet");
     const p = await panel(card);
     assert.deepEqual(p.kpis, [
-      ["CANONE", "29,90 €/mese"],
+      ["CANONE MESE", "29,90 €"],
       ["FATTURA", "29,90 €"],
       ["SCADENZA", "16 dic"],
     ]);
@@ -148,7 +148,7 @@ test("internet detail: section absent without next_bill amount, date row omitted
     const p = await panel(card);
     assert.equal(p.next, null);
     assert.deepEqual(p.kpis, [
-      ["CANONE", "24,90 €/mese"],
+      ["CANONE MESE", "24,90 €"],
       ["FATTURA", "24,90 €"],
       ["STATO", "Pagata"],
     ]);
@@ -174,7 +174,7 @@ test("internet detail without offer, fee or bills: dashes, no facts, no null/und
     await openRow(card, "Internet 3");
     const p = await panel(card);
     assert.deepEqual(p.kpis, [
-      ["CANONE", "—"],
+      ["CANONE MESE", "—"],
       ["FATTURA", "—"],
       ["STATO", "—"],
     ]);
@@ -254,4 +254,25 @@ test("internet at 320px: no horizontal overflow with a long offer and the next b
       assert.deepEqual(over.out, [], name);
     });
   }
+});
+
+test("internet tiles at 368px: CANONE MESE and every value on one line", async () => {
+  await withCard({}, loadFixture("internet"), { width: 368 }, async ({ card }) => {
+    const tiles = await card.evaluate(async (el) => {
+      el.shadowRoot.querySelector("button.row").click();
+      await el.updateComplete;
+      const lines = (n) => {
+        const s = getComputedStyle(n);
+        const lh = parseFloat(s.lineHeight) || parseFloat(s.fontSize) * 1.5;
+        return Math.round(n.getBoundingClientRect().height / lh);
+      };
+      return [...el.shadowRoot.querySelectorAll(".panel .kpi")].map((k) => [
+        k.querySelector(".kpi-label").textContent.trim(),
+        lines(k.querySelector(".kpi-label")),
+        lines(k.querySelector(".kpi-value")),
+      ]);
+    });
+    assert.equal(tiles[0][0], "CANONE MESE");
+    assert.deepEqual(tiles.map((t) => [t[1], t[2]]), [[1, 1], [1, 1], [1, 1]]);
+  });
 });

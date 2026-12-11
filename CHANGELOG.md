@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.2 (2026-12-11)
+
+- Card: the internet fee tile reads "CANONE MESE" with the amount alone, so it
+  no longer wraps on a narrow card.
+- Card: every `--bp-*` colour variable can now be set from outside the card
+  (card_mod, a wrapping card); before, the card's own defaults always won.
+- README: why the "Last consumption" sensors have no `state_class`, and the
+  card's colour variables.
+
 ## 0.8.1 (2026-12-11)
 
 - Eni Plenitude keeps its closed months (total and time bands) across Home

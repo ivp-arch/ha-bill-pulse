@@ -100,7 +100,7 @@ anonymous fixtures in `tests/fixtures/plenitude/`) and Dimensione
   documented attribute in `docs/attributes-contract.md` first.
 - **The card computes nothing.** It formats, orders and counts rows; every
   value comes from an attribute. Date-only strings are parsed by splitting, not
-  with `Date`. Colours only through `--bp-*` variables derived from the HA theme;
+  with `Date`. Colours only through `--bp-*` variables derived from the HA theme (public: a value set outside the card wins; rules read the private `--_bp-*` copies, defined as `--_bp-x: var(--bp-x, <default>)`);
   contrast is validated against HA's real default themes (frontend 20261028.4)
   in `tests/card/style.test.mjs`.
 - **Contract versioning.** Bump `contract_version` only for breaking changes

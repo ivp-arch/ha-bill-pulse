@@ -24,7 +24,7 @@ Updates then appear in Home Assistant with each release. Bill Pulse is not in th
 3. Settings → Devices & services → Add integration → **Bill Pulse**.
 4. Choose the provider and enter your customer-area credentials (Dimensione also asks for the one-time code it sends you).
 
-The folder includes `www/`, which holds the dashboard card: copy the whole `custom_components/bill_pulse` folder, not only the Python files. After updating the integration, reload the browser emptying its cache (hard reload) so the new card is loaded. To check the version, open the browser console and look for `BILL-PULSE-CARD 0.8.1`.
+The folder includes `www/`, which holds the dashboard card: copy the whole `custom_components/bill_pulse` folder, not only the Python files. After updating the integration, reload the browser emptying its cache (hard reload) so the new card is loaded. To check the version, open the browser console and look for `BILL-PULSE-CARD 0.8.2`.
 
 Requires Home Assistant 2026.10 or later.
 
@@ -36,7 +36,7 @@ One device per supply (electricity, gas or internet line) on the account, with:
 - **Last consumption**, **Unit price**, **Monthly installment**, **Last bill**: created only when the provider gives the value.
 - **Monthly fee** (internet lines only): the monthly fee of the line.
 
-Electricity and gas also write statistics for the [Energy dashboard](#energy-dashboard).
+Electricity and gas also write statistics for the [Energy dashboard](#energy-dashboard). The **Last consumption** sensors have no `state_class` on purpose: providers publish consumption days or months late, so a sensor would book it on the day it was read. Use the Bill Pulse statistics in the Energy dashboard instead; they carry the time the consumption happened.
 
 Consumption, contract and bill are updated independently (NeN, Octopus and Plenitude: every 6 hours; Dimensione: every hour, which also keeps its portal session alive): if one fails, the others stay current and the failed block keeps its last valid value. The integration options let you hide supplies you don't care about.
 
@@ -66,7 +66,11 @@ entities:
   - sensor.home_gas_riepilogo
 ```
 
-The visual editor offers the same options. A **Summary** sensor that Home Assistant reports as unavailable (for example after a restart while the provider is down or the credentials were rejected) is shown as "Non disponibile", after the active supplies and not counted among them; this applies both to automatic discovery and to sensors listed in `entities`.
+The visual editor offers the same options.
+
+**Colours.** By default the card follows the Home Assistant theme. To restyle it (for example with card_mod on a wrapping card), set any of its `--bp-*` variables on the card, on its `ha-card` (the usual card_mod target) or on an element around it: a value set there wins over the default. The main ones are `--bp-card` (tiles), `--bp-surface` (open row), `--bp-divider`, `--bp-text`, `--bp-muted` (secondary text) and `--bp-link`; status and utility colours are `--bp-ok`, `--bp-warn`, `--bp-error` (and their `-bg` tints), `--bp-neutral-bg`, `--bp-electric-fg`/`-bg`, `--bp-gas-fg`/`-bg`, `--bp-internet-fg`/`-bg`. Contrast is tested only with the defaults.
+
+A **Summary** sensor that Home Assistant reports as unavailable (for example after a restart while the provider is down or the credentials were rejected) is shown as "Non disponibile", after the active supplies and not counted among them; this applies both to automatic discovery and to sensors listed in `entities`.
 
 ## Energy dashboard
 

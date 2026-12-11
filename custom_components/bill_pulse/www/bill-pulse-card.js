@@ -5,7 +5,7 @@ const LitElement = Object.getPrototypeOf(customElements.get("ha-panel-lovelace")
 const html = LitElement.prototype.html;
 const css = LitElement.prototype.css;
 
-const CARD_VERSION = "0.8.1";
+const CARD_VERSION = "0.8.2";
 
 const MONTHS_SHORT = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
 const MONTHS_LONG = [
@@ -120,49 +120,55 @@ class BillPulseCard extends LitElement {
   };
 
   // Colours only through --bp-* variables (rules never read HA variables directly).
+  // Every --bp-* is public: a value set outside the card (card_mod, a wrapping ha-card)
+  // wins; otherwise the default below applies. Rules read the private --_bp-* copies.
   // Text, surfaces, dividers and link point at the Home Assistant theme; status tones are mixed
   // 50% toward the text colour (as in the Subscription Tracker) so they keep contrast in any
   // theme. Utility colours are fixed per theme (light / dark chosen from hass.themes.darkMode).
   static styles = css`
     :host {
-      --bp-text: var(--primary-text-color);
-      --bp-muted: var(--secondary-text-color);
-      --bp-divider: var(--divider-color);
-      --bp-surface: var(--secondary-background-color);
-      --bp-card: var(--ha-card-background, var(--card-background-color, transparent));
-      --bp-link: color-mix(in srgb, var(--primary-color, #009ac7) 50%, var(--bp-text));
-      --bp-ok: color-mix(in srgb, var(--success-color, #43a047) 50%, var(--bp-text));
-      --bp-ok-bg: color-mix(in srgb, var(--success-color, #43a047) 16%, transparent);
-      /* Light: 40% (not the mockup's 50%) so the 12px pill keeps >= 4.5:1 on its tint over
-         the open-row surface of HA's default light theme. */
-      --bp-warn: color-mix(in srgb, var(--warning-color, #ffa600) 40%, var(--bp-text));
-      --bp-warn-bg: color-mix(in srgb, var(--warning-color, #ffa600) 16%, transparent);
-      --bp-error: color-mix(in srgb, var(--error-color, #db4437) 50%, var(--bp-text));
-      --bp-error-bg: color-mix(in srgb, var(--error-color, #db4437) 14%, transparent);
-      --bp-neutral-bg: color-mix(in srgb, var(--bp-text) 6%, transparent);
-      --bp-electric-fg: #4f46e5;
-      --bp-electric-bg: rgba(99, 102, 241, 0.14);
-      --bp-gas-fg: #12658a;
-      --bp-gas-bg: rgba(3, 169, 244, 0.12);
-      --bp-internet-fg: #0f6b5a;
-      --bp-internet-bg: rgba(20, 184, 166, 0.14);
       display: block;
     }
-    :host([dark]) {
-      --bp-warn: color-mix(in srgb, var(--warning-color, #ffa600) 50%, var(--bp-text));
-      --bp-ok-bg: color-mix(in srgb, var(--success-color, #43a047) 18%, transparent);
-      --bp-warn-bg: color-mix(in srgb, var(--warning-color, #ffa600) 18%, transparent);
-      --bp-error-bg: color-mix(in srgb, var(--error-color, #db4437) 20%, transparent);
-      --bp-neutral-bg: color-mix(in srgb, var(--bp-text) 8%, transparent);
-      --bp-electric-fg: #a5b4fc;
-      --bp-electric-bg: rgba(129, 140, 248, 0.2);
-      --bp-gas-fg: #72c5ea;
-      --bp-gas-bg: rgba(3, 169, 244, 0.16);
-      --bp-internet-fg: #6fd6c0;
-      --bp-internet-bg: rgba(45, 212, 191, 0.18);
+    /* On ha-card, not :host: card_mod usually styles ha-card, and an outside value
+       must reach these copies wherever it is set (host, ancestor or ha-card). */
+    ha-card {
+      --_bp-text: var(--bp-text, var(--primary-text-color));
+      --_bp-muted: var(--bp-muted, var(--secondary-text-color));
+      --_bp-divider: var(--bp-divider, var(--divider-color));
+      --_bp-surface: var(--bp-surface, var(--secondary-background-color));
+      --_bp-card: var(--bp-card, var(--ha-card-background, var(--card-background-color, transparent)));
+      --_bp-link: var(--bp-link, color-mix(in srgb, var(--primary-color, #009ac7) 50%, var(--_bp-text)));
+      --_bp-ok: var(--bp-ok, color-mix(in srgb, var(--success-color, #43a047) 50%, var(--_bp-text)));
+      --_bp-ok-bg: var(--bp-ok-bg, color-mix(in srgb, var(--success-color, #43a047) 16%, transparent));
+      /* Light: 40% (not the mockup's 50%) so the 12px pill keeps >= 4.5:1 on its tint over
+         the open-row surface of HA's default light theme. */
+      --_bp-warn: var(--bp-warn, color-mix(in srgb, var(--warning-color, #ffa600) 40%, var(--_bp-text)));
+      --_bp-warn-bg: var(--bp-warn-bg, color-mix(in srgb, var(--warning-color, #ffa600) 16%, transparent));
+      --_bp-error: var(--bp-error, color-mix(in srgb, var(--error-color, #db4437) 50%, var(--_bp-text)));
+      --_bp-error-bg: var(--bp-error-bg, color-mix(in srgb, var(--error-color, #db4437) 14%, transparent));
+      --_bp-neutral-bg: var(--bp-neutral-bg, color-mix(in srgb, var(--_bp-text) 6%, transparent));
+      --_bp-electric-fg: var(--bp-electric-fg, #4f46e5);
+      --_bp-electric-bg: var(--bp-electric-bg, rgba(99, 102, 241, 0.14));
+      --_bp-gas-fg: var(--bp-gas-fg, #12658a);
+      --_bp-gas-bg: var(--bp-gas-bg, rgba(3, 169, 244, 0.12));
+      --_bp-internet-fg: var(--bp-internet-fg, #0f6b5a);
+      --_bp-internet-bg: var(--bp-internet-bg, rgba(20, 184, 166, 0.14));
+    }
+    :host([dark]) ha-card {
+      --_bp-warn: var(--bp-warn, color-mix(in srgb, var(--warning-color, #ffa600) 50%, var(--_bp-text)));
+      --_bp-ok-bg: var(--bp-ok-bg, color-mix(in srgb, var(--success-color, #43a047) 18%, transparent));
+      --_bp-warn-bg: var(--bp-warn-bg, color-mix(in srgb, var(--warning-color, #ffa600) 18%, transparent));
+      --_bp-error-bg: var(--bp-error-bg, color-mix(in srgb, var(--error-color, #db4437) 20%, transparent));
+      --_bp-neutral-bg: var(--bp-neutral-bg, color-mix(in srgb, var(--_bp-text) 8%, transparent));
+      --_bp-electric-fg: var(--bp-electric-fg, #a5b4fc);
+      --_bp-electric-bg: var(--bp-electric-bg, rgba(129, 140, 248, 0.2));
+      --_bp-gas-fg: var(--bp-gas-fg, #72c5ea);
+      --_bp-gas-bg: var(--bp-gas-bg, rgba(3, 169, 244, 0.16));
+      --_bp-internet-fg: var(--bp-internet-fg, #6fd6c0);
+      --_bp-internet-bg: var(--bp-internet-bg, rgba(45, 212, 191, 0.18));
     }
     ha-card {
-      color: var(--bp-text);
+      color: var(--_bp-text);
       overflow: hidden;
     }
     .header {
@@ -182,11 +188,11 @@ class BillPulseCard extends LitElement {
     }
     .count {
       font-size: 13px;
-      color: var(--bp-muted);
+      color: var(--_bp-muted);
     }
     .empty {
       padding: 8px 16px 16px;
-      color: var(--bp-muted);
+      color: var(--_bp-muted);
     }
     .rows {
       list-style: none;
@@ -208,10 +214,10 @@ class BillPulseCard extends LitElement {
       top: -5px;
       left: 0;
       right: 0;
-      border-top: 1px solid var(--bp-divider);
+      border-top: 1px solid var(--_bp-divider);
     }
     .rows > li.open {
-      background: var(--bp-surface);
+      background: var(--_bp-surface);
     }
     .row {
       display: grid;
@@ -235,7 +241,7 @@ class BillPulseCard extends LitElement {
     }
     button.row:focus-visible,
     button.more:focus-visible {
-      outline: 2px solid var(--bp-link);
+      outline: 2px solid var(--_bp-link);
       outline-offset: 2px;
     }
     button.row:focus-visible {
@@ -247,24 +253,24 @@ class BillPulseCard extends LitElement {
       width: 40px;
       height: 40px;
       border-radius: 10px;
-      background: var(--bp-neutral-bg);
-      color: var(--bp-muted);
+      background: var(--_bp-neutral-bg);
+      color: var(--_bp-muted);
     }
     .tile.electricity {
-      background: var(--bp-electric-bg);
-      color: var(--bp-electric-fg);
+      background: var(--_bp-electric-bg);
+      color: var(--_bp-electric-fg);
     }
     .tile.gas {
-      background: var(--bp-gas-bg);
-      color: var(--bp-gas-fg);
+      background: var(--_bp-gas-bg);
+      color: var(--_bp-gas-fg);
     }
     .tile.internet {
-      background: var(--bp-internet-bg);
-      color: var(--bp-internet-fg);
+      background: var(--_bp-internet-bg);
+      color: var(--_bp-internet-fg);
     }
     .tile.error {
-      background: var(--bp-error-bg);
-      color: var(--bp-error);
+      background: var(--_bp-error-bg);
+      color: var(--_bp-error);
     }
     .main {
       min-width: 0;
@@ -288,24 +294,24 @@ class BillPulseCard extends LitElement {
       font-weight: 500;
       padding: 2px 8px;
       border-radius: 99px;
-      background: var(--bp-neutral-bg);
-      color: var(--bp-muted);
+      background: var(--_bp-neutral-bg);
+      color: var(--_bp-muted);
     }
     .pill.paid {
-      background: var(--bp-ok-bg);
-      color: var(--bp-ok);
+      background: var(--_bp-ok-bg);
+      color: var(--_bp-ok);
     }
     .pill.unpaid {
-      background: var(--bp-warn-bg);
-      color: var(--bp-warn);
+      background: var(--_bp-warn-bg);
+      color: var(--_bp-warn);
     }
     .pill.overdue {
-      background: var(--bp-error-bg);
-      color: var(--bp-error);
+      background: var(--_bp-error-bg);
+      color: var(--_bp-error);
     }
     .provider {
       font-size: 13px;
-      color: var(--bp-muted);
+      color: var(--_bp-muted);
     }
     .consumption,
     .next-line {
@@ -313,10 +319,10 @@ class BillPulseCard extends LitElement {
       align-items: center;
       gap: 6px;
       font-size: 13px;
-      color: var(--bp-text);
+      color: var(--_bp-text);
     }
     .consumption.missing {
-      color: var(--bp-warn);
+      color: var(--_bp-warn);
     }
     .consumption svg {
       flex: none;
@@ -339,12 +345,12 @@ class BillPulseCard extends LitElement {
       font-size: 11px;
       font-weight: 400;
       letter-spacing: 0.06em;
-      color: var(--bp-muted);
+      color: var(--_bp-muted);
     }
     .chevron {
       display: grid;
       place-items: center;
-      color: var(--bp-muted);
+      color: var(--_bp-muted);
     }
     .chevron svg {
       transition: transform 0.15s ease;
@@ -376,9 +382,9 @@ class BillPulseCard extends LitElement {
       gap: 4px;
       min-width: 0;
       padding: 10px 12px;
-      border: 1px solid var(--bp-divider);
+      border: 1px solid var(--_bp-divider);
       border-radius: 10px;
-      background: var(--bp-card);
+      background: var(--_bp-card);
       overflow-wrap: anywhere;
     }
     .kpi-value {
@@ -403,7 +409,7 @@ class BillPulseCard extends LitElement {
     .facts > li,
     .next-list > li {
       padding: 9px 2px;
-      border-bottom: 1px solid var(--bp-divider);
+      border-bottom: 1px solid var(--_bp-divider);
     }
     .updates {
       display: flex;
@@ -413,7 +419,7 @@ class BillPulseCard extends LitElement {
     .fact-label,
     .update-label {
       flex: none;
-      color: var(--bp-muted);
+      color: var(--_bp-muted);
     }
     .fact-value,
     .update-value {
@@ -422,7 +428,7 @@ class BillPulseCard extends LitElement {
       overflow-wrap: anywhere;
     }
     .update-value.warn {
-      color: var(--bp-warn);
+      color: var(--_bp-warn);
     }
     .section-title {
       margin: 0 0 6px;
@@ -443,7 +449,7 @@ class BillPulseCard extends LitElement {
       overflow-wrap: anywhere;
     }
     .to-date-note {
-      color: var(--bp-muted);
+      color: var(--_bp-muted);
     }
     /* Time bands, "righe" variant of the mockup: label, thin bar, kWh, share. */
     .band-list {
@@ -470,14 +476,14 @@ class BillPulseCard extends LitElement {
       display: block;
       height: 8px;
       border-radius: 4px;
-      background: var(--bp-divider);
+      background: var(--_bp-divider);
       overflow: hidden;
     }
     .band-fill {
       display: block;
       height: 100%;
       border-radius: 4px;
-      background: var(--bp-electric-fg);
+      background: var(--_bp-electric-fg);
     }
     .band-kwh,
     .band-share {
@@ -485,16 +491,16 @@ class BillPulseCard extends LitElement {
       white-space: nowrap;
     }
     .band-share {
-      color: var(--bp-muted);
+      color: var(--_bp-muted);
     }
     button.more {
       align-self: flex-start;
       min-height: 44px;
       padding: 0 16px;
-      border: 1px solid var(--bp-divider);
+      border: 1px solid var(--_bp-divider);
       border-radius: 22px;
       background: none;
-      color: var(--bp-link);
+      color: var(--_bp-link);
       font: inherit;
       font-size: 14px;
       font-weight: 500;
@@ -511,21 +517,21 @@ class BillPulseCard extends LitElement {
       min-height: 72px;
     }
     .muted-name {
-      color: var(--bp-muted);
+      color: var(--_bp-muted);
     }
     .provider-inline {
       font-size: inherit;
       font-weight: 400;
-      color: var(--bp-muted);
+      color: var(--_bp-muted);
     }
     .auth-error {
       font-size: 14px;
-      color: var(--bp-error);
+      color: var(--_bp-error);
     }
     .auth-hint,
     .closed-text,
     .dash {
-      color: var(--bp-muted);
+      color: var(--_bp-muted);
     }
     .auth-hint,
     .closed-text {
@@ -814,7 +820,8 @@ class BillPulseCard extends LitElement {
     const due = b && (b.status === "unpaid" || b.status === "overdue") ? formatDay(b.due_date) : null;
     const fee = a.contract?.fixed_fee_monthly;
     return [
-      a.utility === "internet" ? ["CANONE", isNum(fee) ? `${MONEY.format(fee)} €/mese` : DASH] : [label, consumption],
+      // "MESE" in the label keeps the value short enough for one line at 368px.
+      a.utility === "internet" ? ["CANONE MESE", isNum(fee) ? `${MONEY.format(fee)} €` : DASH] : [label, consumption],
       ["FATTURA", bill],
       due ? ["SCADENZA", due] : ["STATO", STATUS_TEXT[b?.status] ?? DASH],
     ];
