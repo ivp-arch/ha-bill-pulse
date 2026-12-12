@@ -99,5 +99,29 @@
         "name": "Last bill"
       }
     }
+  },
+  "services": {
+    "reimport_statistics": {
+      "name": "Reimport statistics",
+      "description": "Rewrites consumption and energy cost of every supply of an account from the given day on, reading them again from the provider and recomputing the later totals. Use it to recover missing days; statistic ids do not change.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Account",
+          "description": "The Bill Pulse entry to reimport."
+        },
+        "start_date": {
+          "name": "From day",
+          "description": "First day to rewrite (included)."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "entry_not_loaded": {
+      "message": "The entry is not a loaded Bill Pulse entry."
+    },
+    "start_in_future": {
+      "message": "The start day is in the future."
+    }
   }
 }

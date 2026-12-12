@@ -234,6 +234,32 @@ def day_view(day: date, values: list | None) -> dict:
             "additionalData": []}
 
 
+def day_view_without_times(day: date, values: list | None) -> dict:
+    """Day view whose entries have no startTime: values that cannot be placed when the count is wrong."""
+    view = day_view(day, values)
+    for row in view["consumptionList"]:
+        for item in row["data"]:
+            item.pop("startTime", None)
+    return view
+
+
+def day_view_at(day: date, entries: list[tuple[int, float]]) -> dict:
+    """Day view with explicit startTimes: (seconds after local midnight, kWh) per entry."""
+    midnight = int(datetime.combine(day, time.min, ROME).timestamp())
+    data = [{"name": "??", "startTime": midnight + offset, "consumption": v} for offset, v in entries]
+    return {"status": "DATA", "view": "FIFTEEN_DAILY", "consumptionList": [{"activityId": 0, "data": data}],
+            "additionalData": []}
+
+
+# 25 October 2026 as the portal gave it (probe of 2026-12-12): 21 values adding up
+# to the day's total in the month view (3.91 kWh). The first is at 00:00Z (02:00
+# summer time), then one per hour from 02:00Z to 21:00Z; 22:00Z and 23:00Z of the
+# 24th, 01:00Z and 22:00Z have no value.
+OCT_25_VALUES = [0.37, 0.143, 0.179, 0.16, 0.156, 0.184, 0.14, 0.198, 0.144, 0.27, 0.172,
+                 0.165, 0.182, 0.152, 0.196, 0.143, 0.249, 0.216, 0.147, 0.185, 0.159]
+OCT_25 = [(7200, OCT_25_VALUES[0])] + [(7200 + 3600 * (i + 1), v) for i, v in enumerate(OCT_25_VALUES) if i]
+
+
 def day_view_without_activity(day: date, values: list) -> dict:
     """Day view whose rows carry no activityId (the reference reads the first row)."""
     view = day_view(day, values)

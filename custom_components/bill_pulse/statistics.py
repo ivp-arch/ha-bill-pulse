@@ -11,7 +11,7 @@ import logging
 import math
 import re
 from collections.abc import Iterable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal
 
 from homeassistant.components.recorder import get_instance
@@ -179,6 +179,9 @@ _UTILITY_NAME = {Utility.ELECTRICITY: "Luce", Utility.GAS: "Gas"}
 _PRICE_UNITS = {Utility.ELECTRICITY: {"kWh"}, Utility.GAS: {"Smc", "m³"}}
 _UNAVAILABLE = object()
 _EPOCH = datetime(2000, 1, 1, tzinfo=UTC)
+# History calls per supply in a reimport (Plenitude gives 31 days per call).
+_REIMPORT_CALLS = 60
+_SAME = 1e-9  # an hour's value counts as unchanged within this
 _STORE_VERSION = 1
 
 
@@ -216,6 +219,9 @@ class StatisticsImporter:
         self._task: asyncio.Task[None] | None = None
         # Supplies waiting for a readable price, so the warning is logged once.
         self._postponed: set[str] = set()
+        # One import or reimport at a time: a reimport rewrites the sums the
+        # next import continues from.
+        self._lock = asyncio.Lock()
 
     @callback
     def async_schedule(self, coordinator: BillPulseCoordinator) -> None:
@@ -236,12 +242,13 @@ class StatisticsImporter:
         """Import every included electricity and gas supply of the last update."""
         if "recorder" not in self._hass.config.components:
             return
-        if not self._loaded:
-            self._prices = await self._store.async_load() or {}
-            self._loaded = True
+        async with self._lock:
+            await self._async_run(coordinator)
+
+    def _supplies(self, coordinator: BillPulseCoordinator) -> Iterable[tuple[SupplySnapshot, str, str]]:
+        """Included electricity and gas supplies with their statistic ids, collisions skipped."""
         provider = coordinator.provider
         seen: set[str] = set()
-        changed = False
         # coordinator.data holds only the supplies not excluded in the options.
         for snapshot in (coordinator.data or {}).values():
             supply = snapshot.supply
@@ -259,6 +266,16 @@ class StatisticsImporter:
                 )
                 continue
             seen.add(ids[0])
+            yield snapshot, *ids
+
+    async def _async_run(self, coordinator: BillPulseCoordinator) -> None:
+        if not self._loaded:
+            self._prices = await self._store.async_load() or {}
+            self._loaded = True
+        provider = coordinator.provider
+        changed = False
+        for snapshot, *ids in self._supplies(coordinator):
+            supply = snapshot.supply
             try:
                 changed |= await self._async_import(provider, snapshot, *ids)
             except BlockNotSupported:
@@ -363,6 +380,131 @@ class StatisticsImporter:
             return False
         self._prices[supply.key] = {"price": price}
         return True
+
+
+    # --- Reimport --------------------------------------------------------------
+
+    async def async_reimport(
+        self, coordinator: BillPulseCoordinator, start: datetime
+    ) -> dict[str, dict[str, Any]]:
+        """Rewrite consumption and cost from `start` on, recomputing every later sum.
+
+        For each supply the provider history from `start` is read first, in as
+        many calls as needed; only when all of it came back are the rows
+        written, in one go, so a failed read changes nothing. Hours already
+        recorded that the provider does not give again keep their value. An
+        hour whose value is unchanged keeps its cost (the price it was imported
+        with); a new or changed hour is costed at the current price. Without a
+        cost series yet nothing is costed: the first-price rule of the next
+        import covers it. Returns, per consumption statistic id, what was done.
+        """
+        if "recorder" not in self._hass.config.components:
+            return {}
+        start = _hour(start) or start
+        results: dict[str, dict[str, Any]] = {}
+        async with self._lock:
+            if not self._loaded:
+                self._prices = await self._store.async_load() or {}
+                self._loaded = True
+            provider = coordinator.provider
+            for snapshot, consumption_id, cost_id in self._supplies(coordinator):
+                supply = snapshot.supply
+                try:
+                    results[consumption_id] = await self._async_reimport(
+                        provider, snapshot, consumption_id, cost_id, start
+                    )
+                except BlockNotSupported:
+                    results[consumption_id] = {"result": "not_supported"}
+                except Exception:  # noqa: BLE001 - confined to this supply, no exception text
+                    _LOGGER.warning("%s %s: energy statistics not reimported", provider.NAME, supply.utility)
+                    results[consumption_id] = {"result": "failed"}
+            # The next import must read the rewritten sums.
+            await get_instance(self._hass).async_block_till_done()
+        return results
+
+    async def _history_from(self, provider: Provider, supply: Supply, start: datetime) -> list[Reading]:
+        """Every reading from `start` on, asking again after the last hour returned."""
+        after = start - timedelta(hours=1)
+        readings: list[Reading] = []
+        for _ in range(_REIMPORT_CALLS):
+            batch = [
+                r for r in await provider.async_fetch_history(supply, after)
+                if (hour := _hour(r.start)) is not None and hour > after
+            ]
+            if not batch:
+                break
+            readings.extend(batch)
+            after = max(_hour(r.start) for r in batch)  # type: ignore[type-var]
+        return readings
+
+    async def _states(self, sid: str, start: datetime) -> tuple[float, dict[datetime, float]]:
+        """The sum before `start`, and the recorded state of each hour from `start` on."""
+        found = await get_instance(self._hass).async_add_executor_job(
+            statistics_during_period, self._hass, _EPOCH, None, {sid}, "hour", None, {"state", "sum"}
+        )
+        before, states = 0.0, {}
+        for row in found.get(sid, []):
+            hour = dt_util.utc_from_timestamp(row["start"])
+            if hour < start:
+                before = row.get("sum") or 0.0
+            elif row.get("state") is not None:
+                states[hour] = row["state"]
+        return before, states
+
+    async def _async_reimport(
+        self, provider: Provider, snapshot: SupplySnapshot, consumption_id: str, cost_id: str, start: datetime
+    ) -> dict[str, Any]:
+        supply = snapshot.supply
+        price = self._price(provider, snapshot)
+        if price is _UNAVAILABLE:
+            return {"result": "price_not_readable"}
+        fetched = {
+            row["start"]: row["state"]
+            for row in build_rows(await self._history_from(provider, supply, start), start - timedelta(hours=1), 0.0)
+        }
+        before, old = await self._states(consumption_id, start)
+        merged = {**old, **fetched}
+        if not merged:
+            return {"result": "no_data"}
+        changed = {h for h, v in fetched.items() if h not in old or abs(old[h] - v) > _SAME}
+
+        rows = []
+        total = before
+        for hour in sorted(merged):
+            total += merged[hour]
+            rows.append(StatisticData(start=hour, state=merged[hour], sum=total))
+
+        costs = []
+        if (await self._last(cost_id))[0] is not None:
+            cost_before, old_cost = await self._states(cost_id, start)
+            cost_total = cost_before
+            for hour in sorted(merged):
+                if hour in changed:
+                    if price is None:
+                        continue
+                    cost = merged[hour] * float(price)  # type: ignore[arg-type]
+                elif hour in old_cost:
+                    cost = old_cost[hour]
+                else:
+                    continue
+                cost_total += cost
+                costs.append(StatisticData(start=hour, state=cost, sum=cost_total))
+
+        name = _name(provider, supply)
+        async_add_external_statistics(
+            self._hass, consumption_metadata(consumption_id, f"{name} – consumi", _UNIT[supply.utility]), rows
+        )
+        if costs:
+            async_add_external_statistics(
+                self._hass, cost_metadata(cost_id, f"{name} – costo energia (stima)"), costs
+            )
+        old_total = before + sum(old.values())
+        return {
+            "result": "rewritten",
+            "hours": len(rows),
+            "changed_hours": len(changed),
+            "change": round(total - old_total, 6),
+        }
 
 
 def _name(provider: Provider, supply: Supply) -> str:

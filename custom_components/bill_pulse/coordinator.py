@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from dataclasses import replace
 from collections.abc import Awaitable, Callable
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -16,6 +16,9 @@ from homeassistant.util import dt as dt_util
 from .const import CONF_EXCLUDED, DOMAIN
 from .models import Block, BlockStatus, Supply, SupplySnapshot, SupplyStatus
 from .providers.base import BlockNotSupported, Provider, ProviderAuthError, ProviderError
+
+if TYPE_CHECKING:
+    from .statistics import StatisticsImporter
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -37,6 +40,8 @@ class BillPulseCoordinator(DataUpdateCoordinator[dict[str, SupplySnapshot]]):
         self.provider = provider
         # Every supply of the account, excluded ones included (options flow).
         self.supplies: list[Supply] = []
+        # Set up after the first refresh; used by the reimport_statistics service.
+        self.statistics: StatisticsImporter | None = None
 
     async def _async_update_data(self) -> dict[str, SupplySnapshot]:
         try:

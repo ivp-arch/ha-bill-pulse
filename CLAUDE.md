@@ -83,7 +83,8 @@ anonymous fixtures in `tests/fixtures/plenitude/`) and Dimensione
 | `custom_components/bill_pulse/models.py` | Provider-independent dataclasses, standard library only |
 | `custom_components/bill_pulse/contract.py` | Pure functions building the attribute contract |
 | `custom_components/bill_pulse/coordinator.py` | One coordinator per account; fetches blocks independently |
-| `custom_components/bill_pulse/statistics.py` | Energy dashboard external statistics: pure row building plus the importer (price rules, Store, recorder continuity) |
+| `custom_components/bill_pulse/statistics.py` | Energy dashboard external statistics: pure row building plus the importer (price rules, Store, recorder continuity) and the reimport from a day (read all, then write; later sums recomputed) |
+| `custom_components/bill_pulse/services.py` | `reimport_statistics` action (registered in `async_setup`, fields in `services.yaml`, texts in `strings.json`) |
 | `custom_components/bill_pulse/brand/` | Integration icon (`icon.png`, `icon@2x.png`), served by Home Assistant |
 | `custom_components/bill_pulse/sensor.py` | Summary sensor + value sensors per supply |
 | `custom_components/bill_pulse/config_flow.py` | Provider choice, credentials, reauth, options |

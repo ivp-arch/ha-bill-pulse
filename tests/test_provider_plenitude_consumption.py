@@ -14,6 +14,10 @@ from .plenitude_helpers import (
     PLENITUDE_FIXTURE_SECRETS,
     day_view,
     day_view_without_activity,
+    OCT_25,
+    OCT_25_VALUES,
+    day_view_at,
+    day_view_without_times,
     fill,
     gas_year_view,
     gigya_error,
@@ -327,6 +331,23 @@ async def test_clock_change_day_and_sunday_bands(plen, freezer):
     assert sum(consumption.tou.values()) == consumption.value
 
 
+async def test_october_with_the_real_clock_change_day_has_bands(plen, freezer):
+    # 25 October 2026 came with 21 values (see OCT_25): placed by their startTime,
+    # the month gets its bands and they add up to the portal's total.
+    provider, supply, fake = plen
+    freezer.move_to("2026-11-10 09:00:00+01:00")
+    fill(fake, 2026, 10)
+    day = date(2026, 10, 25)
+    fake.hourly[day] = OCT_25_VALUES  # the month view's total for the day: 3.91
+    fake.views[("0", day)] = day_view_at(day, OCT_25)
+
+    consumption = await provider.async_fetch_consumption(supply)
+
+    assert consumption.value == 723.91  # 30 days x 24 hours of 1 kWh + 3.91
+    assert consumption.tou is not None
+    assert sum(consumption.tou.values()) == pytest.approx(consumption.value)
+
+
 async def test_spring_clock_change_and_holidays(plen, freezer):
     # March 2027: 28 March has 23 hours and is Easter Sunday, so 29 March is
     # Easter Monday (a holiday on a weekday).
@@ -356,8 +377,8 @@ async def test_december_holidays_are_f3(plen, freezer):
 @pytest.mark.parametrize(
     "broken",
     [
-        [1.0] * 23,                      # one hour missing
-        [1.0] * 25,                      # one hour too many
+        "23",                            # one hour missing, no startTime
+        "25",                            # one hour too many, no startTime
         [1.0] * 10 + [None] + [1.0] * 13,  # an hour without value
         None,                            # NO_DATA
         [1.0] * 23 + ["n/a"],            # not a number
@@ -366,7 +387,11 @@ async def test_december_holidays_are_f3(plen, freezer):
 async def test_a_day_that_does_not_add_up_drops_the_bands_only(plen, broken):
     provider, supply, fake = plen
     fill(fake, 2026, 11)
-    fake.views[("0", date(2026, 11, 17))] = day_view(date(2026, 11, 17), broken)
+    day = date(2026, 11, 17)
+    if isinstance(broken, str):
+        fake.views[("0", day)] = day_view_without_times(day, [1.0] * int(broken))
+    else:
+        fake.views[("0", day)] = day_view(day, broken)
 
     consumption = await provider.async_fetch_consumption(supply)
 
@@ -421,7 +446,7 @@ async def test_bands_ignore_the_server_hour_labels(plen):
 async def test_month_without_bands_is_read_again_next_poll(plen):
     provider, supply, fake = plen
     fill(fake, 2026, 11)
-    fake.views[("0", date(2026, 11, 17))] = day_view(date(2026, 11, 17), [1.0] * 23)
+    fake.views[("0", date(2026, 11, 17))] = day_view_without_times(date(2026, 11, 17), [1.0] * 23)
     first = await provider.async_fetch_consumption(supply)
     assert first.value == 720.0 and first.tou is None
 
@@ -441,7 +466,7 @@ async def test_old_month_whose_bands_never_add_up_is_cached(plen, freezer):
     # month is recent (up to 7 days after its end), cached afterwards.
     provider, supply, fake = plen
     fill(fake, 2026, 11)
-    fake.views[("0", date(2026, 11, 17))] = day_view(date(2026, 11, 17), [1.0] * 23)
+    fake.views[("0", date(2026, 11, 17))] = day_view_without_times(date(2026, 11, 17), [1.0] * 23)
 
     freezer.move_to("2026-12-07 23:30:00+01:00")  # 30 November + 7 days
     await provider.async_fetch_consumption(supply)

@@ -51,7 +51,7 @@ _TOTAL_ACTIVITY = 0  # measured total; 1-8 are the portal's estimated categories
 _MONTHS_TRIED = 2  # the last calendar month, then the one before
 _DAY_REQUESTS = 3  # at a time, as the web app was measured to tolerate
 # A month without bands is read again until this long after its end; then a
-# day that never adds up (e.g. a clock-change day with 24 values) is final.
+# day that never adds up (values that cannot be placed) is final.
 _SETTLE = timedelta(days=7)
 _MISMATCH = 0.01  # bands vs month total, beyond which a debug line is written
 # History for the statistics: only final days (at least this old), at most
@@ -174,45 +174,58 @@ def _month_days(data: Any, year: int, month: int) -> dict[date, float]:
     return days
 
 
-def _day_hours(data: Any, day: date) -> list[tuple[datetime, float]] | None:
-    """Hours of a day view, or None if the day does not add up.
+def _day_entries(data: Any, day: date) -> list[tuple[datetime, Any]] | None:
+    """Entries of a day view with the UTC hour each one belongs to, or None if they cannot be placed.
 
-    The server mislabels the hours on clock-change days: each value is placed
-    by its position from local midnight, one hour at a time in UTC, and the
-    count must match the day's length (23, 24 or 25 hours).
+    The server's hour names are wrong on clock-change days. When the count
+    matches the day's length (23, 24 or 25 hours) each value is placed by its
+    position from local midnight, one hour at a time in UTC. Otherwise (25
+    October 2026 came with 21 values, adding up to the day's total) each value
+    goes to the hour of its startTime (epoch seconds), which must be on the hour,
+    inside the day and increasing; the hours without a value stay empty.
     """
     start = _midnight(day).astimezone(UTC)
-    length = (_midnight(day + timedelta(days=1)).astimezone(UTC) - start) // timedelta(hours=1)
+    end = _midnight(day + timedelta(days=1)).astimezone(UTC)
     entries = _day_total_list(data)
-    if len(entries) != length:
+    if len(entries) == (end - start) // timedelta(hours=1):
+        return [(start + timedelta(hours=index), entry) for index, entry in enumerate(entries)]
+    placed: list[tuple[datetime, Any]] = []
+    for entry in entries:
+        moment = entry.get("startTime") if isinstance(entry, dict) else None
+        if isinstance(moment, bool) or not isinstance(moment, (int, float)) or moment % 3600:
+            return None
+        hour = datetime.fromtimestamp(moment, UTC)
+        if not start <= hour < end or (placed and hour <= placed[-1][0]):
+            return None
+        placed.append((hour, entry))
+    return placed or None
+
+
+def _day_hours(data: Any, day: date) -> list[tuple[datetime, float]] | None:
+    """Hours of a day view (placed as _day_entries), or None if the day does not add up."""
+    entries = _day_entries(data, day)
+    if entries is None:
         return None
     hours = []
-    for index, entry in enumerate(entries):
+    for hour, entry in entries:
         value = _number(entry.get("consumption")) if isinstance(entry, dict) else None
         if value is None:
             return None
-        hours.append((start + timedelta(hours=index), value))
+        hours.append((hour, value))
     return hours
 
 
 def _day_readings(data: Any, day: date) -> list[Reading]:
     """Hourly readings of a day view for the statistics.
 
-    As _day_hours, each value is placed by its position from local midnight,
-    so a day whose count is not its length (23, 24 or 25) cannot be placed and
-    gives nothing. When the count matches, the positions hold: an invalid value
-    (null, negative, not finite) drops that hour only.
+    Values are placed as _day_entries: a day that cannot be placed gives
+    nothing. An invalid value (null, negative, not finite) drops that hour only.
     """
-    start = _midnight(day).astimezone(UTC)
-    length = (_midnight(day + timedelta(days=1)).astimezone(UTC) - start) // timedelta(hours=1)
-    entries = _day_total_list(data)
-    if len(entries) != length:
-        return []
     readings = []
-    for index, entry in enumerate(entries):
+    for hour, entry in _day_entries(data, day) or []:
         value = _number(entry.get("consumption")) if isinstance(entry, dict) else None
         if value is not None and value >= 0:
-            readings.append(Reading(start + timedelta(hours=index), value, Granularity.HOUR))
+            readings.append(Reading(hour, value, Granularity.HOUR))
     return readings
 
 

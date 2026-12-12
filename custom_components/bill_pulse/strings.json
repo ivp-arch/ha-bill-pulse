@@ -99,5 +99,29 @@
         "name": "Ultima fattura"
       }
     }
+  },
+  "services": {
+    "reimport_statistics": {
+      "name": "Reimporta le statistiche",
+      "description": "Riscrive consumi e costo energia di tutte le forniture di un account dal giorno indicato in poi, rileggendoli dal fornitore e ricalcolando i totali successivi. Serve a recuperare giorni mancanti; gli id delle statistiche non cambiano.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Account",
+          "description": "La voce di Bill Pulse da reimportare."
+        },
+        "start_date": {
+          "name": "Dal giorno",
+          "description": "Primo giorno da riscrivere (incluso)."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "entry_not_loaded": {
+      "message": "La voce indicata non è di Bill Pulse o non è caricata."
+    },
+    "start_in_future": {
+      "message": "Il giorno di inizio è nel futuro."
+    }
   }
 }

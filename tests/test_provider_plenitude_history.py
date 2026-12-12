@@ -10,7 +10,11 @@ from custom_components.bill_pulse.models import Granularity, Reading, Utility
 from custom_components.bill_pulse.providers.base import ProviderAuthError, ProviderError
 
 from .plenitude_helpers import (
+    OCT_25,
+    OCT_25_VALUES,
     ROME,
+    day_view_at,
+    day_view_without_times,
     fill,
     gigya_error,
     hours_in,
@@ -223,16 +227,73 @@ async def test_spring_clock_change_day_has_23_hours(plen):
     assert on_day == [Reading(start + timedelta(hours=i), float(i), Granularity.HOUR) for i in range(23)]
 
 
-async def test_a_day_with_the_wrong_hour_count_is_skipped(plen):
+async def test_real_autumn_clock_change_day_is_placed_by_start_time(plen):
+    # 25 October 2026 as the portal gave it: 21 values for a 25-hour day.
+    provider, supply, fake = plen
+    day = date(2026, 10, 25)
+    fake.views[("0", day)] = day_view_at(day, OCT_25)
+
+    readings = await provider.async_fetch_history(supply, last_hour(day - timedelta(days=1)))
+
+    on_day = [r for r in readings if r.start.astimezone(ROME).date() == day]
+    hours = [datetime(2026, 10, 25, 0, tzinfo=UTC)] + [datetime(2026, 10, 25, h, tzinfo=UTC) for h in range(2, 22)]
+    assert [r.start for r in on_day] == hours
+    assert [r.value for r in on_day] == OCT_25_VALUES
+    assert round(sum(r.value for r in on_day), 3) == 3.91  # the day's total in the month view
+
+
+async def test_autumn_day_with_24_values_keeps_the_total(plen):
+    # 24 values on a 25-hour day, the repeated 02:00 missing: no hour is shifted.
+    provider, supply, fake = plen
+    day = date(2026, 10, 25)
+    offsets = [h * 3600 for h in range(25) if h != 3]  # 3 h after midnight: the second 02:00
+    fake.views[("0", day)] = day_view_at(day, [(o, 1.0) for o in offsets])
+
+    readings = await provider.async_fetch_history(supply, last_hour(day - timedelta(days=1)))
+
+    on_day = [r for r in readings if r.start.astimezone(ROME).date() == day]
+    assert len(on_day) == 24 and sum(r.value for r in on_day) == 24.0
+    assert datetime(2026, 10, 25, 1, tzinfo=UTC) not in [r.start for r in on_day]
+    assert on_day[-1].start == datetime(2026, 10, 25, 22, tzinfo=UTC)  # 23:00 winter time
+
+
+async def test_spring_day_with_a_missing_value_is_placed_by_start_time(plen):
+    # 22 values on a 23-hour day (29 March 2026): the hour after 03:00 is missing.
+    provider, supply, fake = plen
+    day = date(2026, 3, 29)
+    offsets = [h * 3600 for h in range(23) if h != 3]
+    fake.views[("0", day)] = day_view_at(day, [(o, float(i)) for i, o in enumerate(offsets)])
+
+    readings = await provider.async_fetch_history(without_start(supply), last_hour(day - timedelta(days=1)))
+
+    on_day = [r for r in readings if r.start.astimezone(ROME).date() == day]
+    start = datetime(2026, 3, 28, 23, tzinfo=UTC)
+    assert [r.start for r in on_day] == [start + timedelta(seconds=o) for o in offsets]
+    assert [r.value for r in on_day] == [float(i) for i in range(22)]
+
+
+@pytest.mark.parametrize(
+    "entries",
+    [
+        None,                                            # no startTime
+        [(h * 3600 + 900, 1.0) for h in range(24)],      # not on the hour
+        [(h * 3600, 1.0) for h in range(23)] + [(25 * 3600, 1.0)],  # after the day
+        [(0, 1.0), (3600, 1.0)] + [(3600, 1.0)] * 22,    # not increasing
+    ],
+)
+async def test_a_day_whose_values_cannot_be_placed_is_skipped(plen, entries):
     provider, supply, fake = plen
     fill(fake, 2026, 10)
-    fake.hourly[date(2026, 10, 25)] = [1.0] * 24  # 25-hour day with 24 values
-    fake.hourly[date(2026, 10, 26)] = [1.0] * 23
+    day = date(2026, 10, 25)
+    if entries is None:
+        fake.views[("0", day)] = day_view_without_times(day, [1.0] * 24)
+    else:
+        fake.views[("0", day)] = day_view_at(day, entries)
 
     readings = await provider.async_fetch_history(supply, None)
 
-    assert date(2026, 10, 25) not in days(readings) and date(2026, 10, 26) not in days(readings)
-    assert date(2026, 10, 24) in days(readings) and date(2026, 10, 27) in days(readings)
+    assert day not in days(readings)
+    assert date(2026, 10, 24) in days(readings) and date(2026, 10, 26) in days(readings)
 
 
 async def test_invalid_hour_values_are_dropped_one_by_one(plen):

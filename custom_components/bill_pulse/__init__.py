@@ -17,6 +17,7 @@ from .frontend import (
     async_setup_card_resource,
 )
 from .providers import PROVIDERS
+from .services import async_setup_services
 from .statistics import StatisticsImporter, async_remove_store
 
 type BillPulseConfigEntry = ConfigEntry[BillPulseCoordinator]
@@ -32,8 +33,9 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Serve the bundled dashboard card."""
+    """Serve the bundled dashboard card and register the services."""
     await async_register_card_path(hass)
+    async_setup_services(hass)
     return True
 
 
@@ -90,6 +92,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: BillPulseConfigEntry) ->
     # Energy statistics after each successful update, in the background: their
     # errors never fail the update nor start a reauth.
     importer = StatisticsImporter(hass, entry)
+    coordinator.statistics = importer
 
     @callback
     def _import_statistics() -> None:

@@ -24,7 +24,7 @@ Updates then appear in Home Assistant with each release. Bill Pulse is not in th
 3. Settings → Devices & services → Add integration → **Bill Pulse**.
 4. Choose the provider and enter your customer-area credentials (Dimensione also asks for the one-time code it sends you).
 
-The folder includes `www/`, which holds the dashboard card: copy the whole `custom_components/bill_pulse` folder, not only the Python files. After updating the integration, reload the browser emptying its cache (hard reload) so the new card is loaded. To check the version, open the browser console and look for `BILL-PULSE-CARD 0.8.2`.
+The folder includes `www/`, which holds the dashboard card: copy the whole `custom_components/bill_pulse` folder, not only the Python files. After updating the integration, reload the browser emptying its cache (hard reload) so the new card is loaded. To check the version, open the browser console and look for `BILL-PULSE-CARD 0.9.0`.
 
 Requires Home Assistant 2026.10 or later.
 
@@ -92,13 +92,29 @@ Statistic names are "<Provider> <Luce/Gas> – consumi" and "<Provider> <Luce/Ga
 
 ### What is imported, and when
 
-Only final periods are imported, once, and appended: written periods are never re-read or rewritten, so the sums never jump backwards. Hours missing from a day stay missing (nothing is estimated), and estimated provider values are not imported where the provider marks them.
+Only final periods are imported, once, and appended: written periods are not re-read or rewritten by the regular import (see [Rewriting from a day](#rewriting-from-a-day) to do it on request), so the sums never jump backwards. Hours missing from a day stay missing (nothing is estimated), and estimated provider values are not imported where the provider marks them.
 
-- **Eni Plenitude electricity**: hourly values of days at least 3 days old (the portal publishes about 2 days late). The history is backfilled from the start of the offer's validity, at most 13 months back, in batches of at most 31 days per supply per update (every 6 hours), so a first start does not send hundreds of requests. **Plenitude gas**: closed months.
+- **Eni Plenitude electricity**: hourly values of days at least 3 days old (the portal publishes about 2 days late). On clock-change days the portal may send fewer values than the day has hours (25 October 2026: 21 values for 25 hours, adding up to the day's total): each value is then placed at its own start time, so the day's total is kept and some hours stay empty. The history is backfilled from the start of the offer's validity, at most 13 months back, in batches of at most 31 days per supply per update (every 6 hours), so a first start does not send hundreds of requests. **Plenitude gas**: closed months.
 - **Octopus gas**: the interval between two actual readings, written at local midnight of the day after the earlier reading (readings are taken at month end, so the 1st of the consumed month). **Octopus electricity**: daily values, 100 measurements per update.
 - **NeN electricity**: daily values (2G meters only). **NeN gas**: closed real months.
 - Monthly and interval values are written as one value at the start of the period, so they appear on the first day in day views and are exact in month and year views. They are not spread over the days.
 - Gas read in Smc (standard cubic metres) is written as m³, as the Energy dashboard does not accept Smc.
+
+### Rewriting from a day
+
+The `bill_pulse.reimport_statistics` action (Developer tools → Actions) reads the history again from the provider, from a given day on, for every electricity and gas supply of one entry, and rewrites consumption and energy cost with the later sums recomputed. Use it to recover a day the regular import skipped (for example Eni Plenitude 25 October 2026 with versions before 0.9.0). Statistic ids do not change, so the Energy dashboard needs no new configuration.
+
+```yaml
+action: bill_pulse.reimport_statistics
+data:
+  config_entry_id: <the Bill Pulse entry>
+  start_date: "2026-10-25"
+```
+
+- Each supply is read in full first and written in one go: if the provider fails, nothing of that supply changes.
+- Hours the provider does not give again keep their value. Unchanged hours keep their cost (the price they were imported with); new or changed hours are costed at the current price.
+- The response lists, per consumption statistic, the hours rewritten, the hours changed and the change of the total.
+- Plenitude history goes back at most to the offer start (13 months at most): a reimport cannot reach further. Rewriting many months sends one request per day.
 
 ### Known limits
 

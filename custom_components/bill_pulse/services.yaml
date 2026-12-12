@@ -1,0 +1,11 @@
+reimport_statistics:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: bill_pulse
+    start_date:
+      required: true
+      selector:
+        date:

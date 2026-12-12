@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.0 (2026-12-12)
+
+- Eni Plenitude: a clock-change day whose hourly values are fewer than its
+  hours (25 October 2026: 21 values for 25 hours) is no longer dropped: each
+  value is placed at its own start time, so the day's total is the portal's and
+  the month gets its time bands. Before, the day was missing from the Energy
+  dashboard statistics (about 4 kWh in October 2026).
+- New `bill_pulse.reimport_statistics` action: rewrites consumption and energy
+  cost from a given day on, recomputing the later sums, with the same statistic
+  ids. Each supply is read in full before anything is written.
+
 ## 0.8.2 (2026-12-11)
 
 - Card: the internet fee tile reads "CANONE MESE" with the amount alone, so it
