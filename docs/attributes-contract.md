@@ -67,7 +67,9 @@ otherwise; for variable offers `unit_price` is null). Each may be null.
 
 `last_bill`: `amount` (EUR \| null), `currency` (`"EUR"`), `issue_date`,
 `due_date` (ISO date \| null), `status` (`"paid"` \| `"unpaid"` \| `"overdue"`
-\| `"unknown"`).
+\| `"scheduled"` \| `"unknown"`). `"scheduled"`: paid by direct debit, the
+debit still to come on `due_date` (Eni Plenitude; added after contract v1 was
+published, additive).
 
 `next_bill`: `amount` (EUR \| null), `date` (ISO date \| null): the provider's
 forecast of the next bill. Top level, not part of `last_bill`.

@@ -193,6 +193,13 @@ test("overdue pill, with and without due date", async () => {
   await withCard({}, s3, {}, async ({ card }) => assert.equal((await readRows(card))[0].pill, "Da pagare"));
 });
 
+test("scheduled direct debit pill, with and without due date", async () => {
+  const s1 = withAttrs(LUCE, { last_bill: { amount: 1, currency: "EUR", issue_date: "2026-11-01", due_date: "2026-12-03", status: "scheduled" } });
+  await withCard({}, s1, {}, async ({ card }) => assert.equal((await readRows(card))[0].pill, "In addebito · 3 dic"));
+  const s2 = withAttrs(LUCE, { last_bill: { amount: 1, currency: "EUR", issue_date: "2026-11-01", due_date: null, status: "scheduled" } });
+  await withCard({}, s2, {}, async ({ card }) => assert.equal((await readRows(card))[0].pill, "In addebito"));
+});
+
 test("unknown or missing bill gives no pill", async () => {
   const s1 = withAttrs(LUCE, { last_bill: { amount: 1, currency: "EUR", issue_date: null, due_date: null, status: "unknown" } });
   await withCard({}, s1, {}, async ({ card }) => assert.equal((await readRows(card))[0].pill, null));

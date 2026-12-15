@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.10.0 (2026-12-15)
+
+- Eni Plenitude: the last bill is read (total, issue and due dates, paid,
+  to pay or overdue), and `next_bill` gets the expected issue date of the next
+  bill (without amount, so the card does not show it). Before, the bill was
+  always unknown.
+- New bill status `scheduled` (card: "In addebito · <due date>", neutral pill;
+  tile "ADDEBITO"): a Plenitude bill paid by direct debit until its due date,
+  since the portal marks it paid as soon as it is issued. Dashboards reading
+  `last_bill.status` may need the new value.
+
 ## 0.9.0 (2026-12-12)
 
 - Eni Plenitude: a clock-change day whose hourly values are fewer than its

@@ -167,6 +167,18 @@ test("overdue shows SCADENZA; annual cap is grouped; fixed fee has /mese", async
   });
 });
 
+test("scheduled direct debit shows ADDEBITO, or STATO without a due date", async () => {
+  for (const [due, kpi] of [["2026-12-03", ["ADDEBITO", "3 dic"]], [null, ["STATO", "In addebito"]]]) {
+    const states = loadFixture("home");
+    const a = states[LUCE].attributes;
+    states[LUCE] = { ...states[LUCE], attributes: { ...a, last_bill: { ...a.last_bill, status: "scheduled", due_date: due } } };
+    await withCard({}, states, {}, async ({ card }) => {
+      await click(card, 0);
+      assert.deepEqual((await panel(card)).kpis[2], kpi);
+    });
+  }
+});
+
 test("hourly consumption uses ULTIMA ORA", async () => {
   const states = loadFixture("home");
   const a = states[LUCE].attributes;

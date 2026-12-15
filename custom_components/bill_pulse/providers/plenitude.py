@@ -25,6 +25,7 @@ from ..models import (
     Contract,
     Granularity,
     MonthToDate,
+    NextBill,
     Reading,
     Supply,
     SupplyStatus,
@@ -54,6 +55,9 @@ _DAY_REQUESTS = 3  # at a time, as the web app was measured to tolerate
 # day that never adds up (values that cannot be placed) is final.
 _SETTLE = timedelta(days=7)
 _MISMATCH = 0.01  # bands vs month total, beyond which a debug line is written
+# Payment method of a bill paid by direct debit (seen on 2026-12-15): the
+# portal marks it PAGATA as soon as it is issued, the debit comes on the due date.
+_DIRECT_DEBIT = "DOMICILIAZIONE_BANCARIA"
 # History for the statistics: only final days (at least this old), at most
 # this far back, and at most this many day views per call.
 _FINAL_AFTER = timedelta(days=3)
@@ -251,6 +255,42 @@ def _parse_date(value: Any) -> date | None:
         return datetime.strptime(value.strip(), "%d/%m/%Y").date()
     except ValueError:
         return None
+
+
+def _bill_status(item: dict, due: date | None, today: date) -> BillStatus:
+    """statoPagamento PAGATA is paid (the only value seen, 2026-12-15), or
+    scheduled while a direct debit's due date is still ahead; otherwise an
+    amount still to pay is unpaid, or overdue after the due date."""
+    state = item.get("statoPagamento")
+    if state == "PAGATA":
+        if item.get("metodoPagamento") == _DIRECT_DEBIT and due is not None and due > today:
+            return BillStatus.SCHEDULED
+        return BillStatus.PAID
+    to_pay = _number(item.get("importoPagare"))
+    if to_pay is not None and to_pay > 0:
+        return BillStatus.OVERDUE if due is not None and due < today else BillStatus.UNPAID
+    _LOGGER.debug("Plenitude: bill payment state %s not mapped", state if isinstance(state, str) else None)
+    return BillStatus.UNKNOWN
+
+
+def _bill(data: Any, today: date) -> Bill:
+    """The latest bill of the account's bill list, and the expected date of the next one.
+
+    The list holds the account's bills (bollette) with dates as dd/mm/yyyy;
+    importo is the bill's total (checked against the PDF on 2026-12-15).
+    """
+    data = data if isinstance(data, dict) else {}
+    upcoming = data.get("prossimaBolletta")
+    expected = _parse_date(upcoming.get("emissionePrevista")) if isinstance(upcoming, dict) else None
+    next_bill = NextBill(None, expected) if expected else None
+    items = data.get("bollette")
+    bills = [item for item in items if isinstance(item, dict)] if isinstance(items, list) else []
+    if not bills:
+        return Bill(None, "EUR", None, None, BillStatus.UNKNOWN, next=next_bill)
+    latest = max(bills, key=lambda item: _parse_date(item.get("emissione")) or date.min)
+    due = _parse_date(latest.get("scadenza"))
+    return Bill(_number(latest.get("importo")), "EUR", _parse_date(latest.get("emissione")), due,
+                _bill_status(latest, due, today), next=next_bill)
 
 
 class PlenitudeProvider(Provider):
@@ -628,8 +668,6 @@ class PlenitudeProvider(Provider):
         )
 
     async def async_fetch_bill(self, supply: Supply) -> Bill:
-        # No bill seen yet on a real account: an empty list is all we know.
+        # The list belongs to the account: every supply of the account gets its latest bill.
         data = await self._request("GET", f"/c360/api/conti/{supply.private_ref.get('account_code')}/bollette")
-        if data and not (isinstance(data, dict) and not any(data.values())):
-            _LOGGER.debug("Plenitude: bill format not mapped yet")
-        return Bill(None, "EUR", None, None, BillStatus.UNKNOWN)
+        return _bill(data, dt_util.now().astimezone(ROME).date())

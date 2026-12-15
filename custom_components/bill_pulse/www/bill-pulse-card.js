@@ -5,7 +5,7 @@ const LitElement = Object.getPrototypeOf(customElements.get("ha-panel-lovelace")
 const html = LitElement.prototype.html;
 const css = LitElement.prototype.css;
 
-const CARD_VERSION = "0.9.0";
+const CARD_VERSION = "0.10.0";
 
 const MONTHS_SHORT = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
 const MONTHS_LONG = [
@@ -16,7 +16,7 @@ const UTILITY_NAME = { electricity: "Luce", gas: "Gas", internet: "Internet" };
 const UTILITY_ORDER = { electricity: 0, gas: 1, internet: 2 };
 const DASH = "—";
 const EXPANDABLE = new Set(["normal", "closed"]);
-const STATUS_TEXT = { paid: "Pagata", unpaid: "Da pagare", overdue: "Scaduta" };
+const STATUS_TEXT = { paid: "Pagata", unpaid: "Da pagare", overdue: "Scaduta", scheduled: "In addebito" };
 const BLOCKS = [
   ["consumption", "Consumi"],
   ["contract", "Contratto"],
@@ -308,6 +308,11 @@ class BillPulseCard extends LitElement {
     .pill.overdue {
       background: var(--_bp-error-bg);
       color: var(--_bp-error);
+    }
+    /* Neutral background like "Chiusa", but the main text colour: the muted one
+       falls under 4.5:1 on an open row. */
+    .pill.scheduled {
+      color: var(--_bp-text);
     }
     .provider {
       font-size: 13px;
@@ -727,6 +732,8 @@ class BillPulseCard extends LitElement {
     if (b.status === "paid") return { tone: "paid", text: "Pagata" };
     if (b.status === "unpaid") return { tone: "unpaid", text: due ? `Da pagare · ${due}` : "Da pagare" };
     if (b.status === "overdue") return { tone: "overdue", text: due ? `Scaduta · ${due}` : "Scaduta" };
+    // Neutral tone: nothing to do, the debit comes on the due date.
+    if (b.status === "scheduled") return { tone: "scheduled", text: due ? `In addebito · ${due}` : "In addebito" };
     return null;
   }
 
@@ -817,13 +824,13 @@ class BillPulseCard extends LitElement {
     const consumption = hasValue ? `${AMOUNT.format(c.value)} ${c.unit ?? ""}`.trim() : DASH;
     const b = a.last_bill;
     const bill = b && isNum(b.amount) ? `${MONEY.format(b.amount)} €` : DASH;
-    const due = b && (b.status === "unpaid" || b.status === "overdue") ? formatDay(b.due_date) : null;
+    const due = b && ["unpaid", "overdue", "scheduled"].includes(b.status) ? formatDay(b.due_date) : null;
     const fee = a.contract?.fixed_fee_monthly;
     return [
       // "MESE" in the label keeps the value short enough for one line at 368px.
       a.utility === "internet" ? ["CANONE MESE", isNum(fee) ? `${MONEY.format(fee)} €` : DASH] : [label, consumption],
       ["FATTURA", bill],
-      due ? ["SCADENZA", due] : ["STATO", STATUS_TEXT[b?.status] ?? DASH],
+      due ? [b.status === "scheduled" ? "ADDEBITO" : "SCADENZA", due] : ["STATO", STATUS_TEXT[b?.status] ?? DASH],
     ];
   }
 

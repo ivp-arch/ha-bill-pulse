@@ -25,7 +25,7 @@ PLENITUDE_FIXTURE_SECRETS = [
     "0000000000", "0000000001", "0000000002", "0000000005", "0000000006", "0000000007",
     "3000000001", "4000000001", "4000000002", "IT001E00000000", "00880000000000",
     "000000000009", "Via Finta", "test@example.com", "pw-secret", "lt-", "jwt-",
-    "gm-device", "uc-device", "glt-device", "fw-cookie", "portal-session",
+    "gm-device", "uc-device", "00000000006", "example.invalid", "glt-device", "fw-cookie", "portal-session",
 ]
 
 # Cookies the current request carries (set by the cookie-aware session below).

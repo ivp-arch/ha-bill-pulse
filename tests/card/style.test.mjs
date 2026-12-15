@@ -61,6 +61,26 @@ for (const theme of ["light", "dark", "mockup-light", "mockup-dark"]) {
 }
 
 for (const theme of ["light", "dark", "mockup-light", "mockup-dark"]) {
+  test(`contrast gate (${theme}): scheduled direct debit pill and tile`, async () => {
+    const states = all();
+    const at = states[LUCE].attributes;
+    states[LUCE] = { ...states[LUCE], attributes: { ...at, last_bill: { ...at.last_bill, status: "scheduled" } } };
+    await withCard({ entities: [LUCE] }, states, { theme }, async ({ page, card }) => {
+      const check = (report, expected, where) => {
+        for (const text of expected) {
+          const found = report.filter((r) => r.text === text);
+          assert.ok(found.length, `${theme}/${where}: ${text} missing from report`);
+          for (const r of found) assert.ok(r.ratio >= 4.5, `${theme}/${where}: "${text}" ratio ${r.ratio} < 4.5`);
+        }
+      };
+      check(await contrastReport(page), ["In addebito · 3 dic"], "closed row");
+      await openRow(card, "7,2 kWh");
+      check(await contrastReport(page), ["In addebito · 3 dic", "ADDEBITO", "3 dic"], "open row");
+    });
+  });
+}
+
+for (const theme of ["light", "dark", "mockup-light", "mockup-dark"]) {
   test(`contrast gate (${theme}): time bands text >= 4.5:1, bar fills >= 3:1`, async () => {
     await withCard({}, loadFixture("bands"), { theme }, async ({ page, card }) => {
       await openRow(card, "kWh");

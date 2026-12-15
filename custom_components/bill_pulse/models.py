@@ -29,6 +29,8 @@ class BillStatus(StrEnum):
     PAID = "paid"
     UNPAID = "unpaid"
     OVERDUE = "overdue"
+    # Paid by direct debit, the debit still to come (on the due date).
+    SCHEDULED = "scheduled"
     UNKNOWN = "unknown"
 
 

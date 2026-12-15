@@ -7,7 +7,7 @@ from datetime import date
 import pytest
 from aiohttp import ClientConnectionError
 
-from custom_components.bill_pulse.models import BillStatus, Consumption, Granularity, MonthToDate, Utility
+from custom_components.bill_pulse.models import Bill, BillStatus, Consumption, Granularity, MonthToDate, NextBill, Utility
 from custom_components.bill_pulse.providers.base import ProviderAuthError, ProviderError
 
 from .plenitude_helpers import (
@@ -637,13 +637,72 @@ async def test_no_bill_yet_is_unknown(plen, aioclient_mock, answer):
     assert "/serviceDAp/c360/api/conti/0000000001/bollette" in url
 
 
-async def test_a_bill_is_not_mapped_yet(plen, caplog):
-    caplog.set_level(logging.DEBUG)
+def bill_list(**changes):
+    """The real bill list shape (anonymous values), with the first bill changed."""
+    data = load("bills.json")
+    data["bollette"][0].update(changes)
+    return data
+
+
+async def test_the_bill_is_mapped_from_the_list(plen):
+    # Shape of the real list (2026-12-15): importo is the bill's total, as on the PDF.
     provider, supply, fake = plen
-    fake.bills = [[{"numeroFattura": "0000000005", "importo": "62,40"}]]
+    fake.bills = [load("bills.json")]
     bill = await provider.async_fetch_bill(supply)
-    assert bill.status is BillStatus.UNKNOWN and bill.amount is None
-    assert "bill format not mapped yet" in caplog.text
+    # Paid by direct debit, due on the 30th: the debit is still to come.
+    assert bill == Bill(62.4, "EUR", date(2026, 12, 4), date(2026, 12, 30), BillStatus.SCHEDULED,
+                        next=NextBill(None, date(2027, 2, 1)))
+
+
+@pytest.mark.parametrize(
+    ("changes", "status"),
+    [
+        ({}, BillStatus.SCHEDULED),
+        ({"scadenza": "05/12/2026"}, BillStatus.PAID),  # the debit is due today
+        ({"scadenza": "04/12/2026"}, BillStatus.PAID),
+        ({"metodoPagamento": "BOLLETTINO_POSTALE"}, BillStatus.PAID),
+        ({"metodoPagamento": None}, BillStatus.PAID),
+        ({"statoPagamento": "PAGATA", "importoPagare": "62.4", "metodoPagamento": None}, BillStatus.PAID),
+        ({"statoPagamento": "DA_PAGARE", "importoPagare": "62.4", "scadenza": None}, BillStatus.UNPAID),
+        ({"statoPagamento": "DA_PAGARE", "importoPagare": "62.4"}, BillStatus.UNPAID),
+        ({"statoPagamento": None, "importoPagare": "62.4", "scadenza": "04/12/2026"}, BillStatus.OVERDUE),
+        ({"statoPagamento": "ALTRO", "importoPagare": "0.0"}, BillStatus.UNKNOWN),
+        ({"statoPagamento": "ALTRO", "importoPagare": None}, BillStatus.UNKNOWN),
+    ],
+)
+async def test_bill_status(plen, changes, status):
+    # Today is 5 December 2026: a due date of 4 December is past.
+    provider, supply, fake = plen
+    fake.bills = [bill_list(**changes)]
+    assert (await provider.async_fetch_bill(supply)).status is status
+
+
+async def test_the_latest_bill_is_used(plen):
+    provider, supply, fake = plen
+    data = load("bills.json")
+    older = {**data["bollette"][0], "emissione": "04/10/2026", "importo": 30.0}
+    data["bollette"] = [older, data["bollette"][0], {"emissione": None, "importo": 1.0}, "odd"]
+    fake.bills = [data]
+    bill = await provider.async_fetch_bill(supply)
+    assert (bill.amount, bill.issue_date) == (62.4, date(2026, 12, 4))
+
+
+async def test_unreadable_fields_are_empty(plen):
+    provider, supply, fake = plen
+    data = bill_list(importo="n/a", emissione="2026-12-04", scadenza=None)
+    data["prossimaBolletta"] = {"emissionePrevista": ""}
+    fake.bills = [data]
+    bill = await provider.async_fetch_bill(supply)
+    assert (bill.amount, bill.issue_date, bill.due_date, bill.next) == (None, None, None, None)
+
+
+async def test_next_bill_without_any_bill_yet(plen):
+    provider, supply, fake = plen
+    data = load("bills.json")
+    data["bollette"] = []
+    fake.bills = [data]
+    bill = await provider.async_fetch_bill(supply)
+    assert bill == Bill(None, "EUR", None, None, BillStatus.UNKNOWN, next=NextBill(None, date(2027, 2, 1)))
 
 
 # --- logs ----------------------------------------------------------------------------
@@ -656,7 +715,7 @@ async def test_consumption_and_bill_logs_have_no_ids(plen, caplog):
     fill(fake, 2026, 10)
     fake.hourly[date(2026, 10, 3)] = [9.0] * 24
     fake.views[("0", date(2026, 10, 3))] = day_view(date(2026, 10, 3), [1.0] * 24)
-    fake.bills = [[{"numeroFattura": "0000000005"}]]
+    fake.bills = [bill_list(statoPagamento="ALTRO", importoPagare=None)]
     await provider.async_fetch_consumption(supply)
     await provider.async_fetch_bill(supply)
     dumped = caplog.text + json.dumps([r.args for r in caplog.records], default=str)
